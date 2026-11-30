@@ -172,9 +172,23 @@ const chkHtml = (wk, on, lbl) => `<button type="button" class="chk-btn${on ? " c
 const addRowBar = (inpId, ph, act, cls = "") => `<div class="add-row-bar"><input type="text" id="${inpId}" class="input-ctrl" placeholder="${ph}" maxlength="60"><button type="button" class="btn btn-xs ${cls}" data-action="${act}">+ Add Row</button></div>`;
 const delBtn = (act, extra) => `<button type="button" class="del-btn" data-action="${act}" ${extra}>&times;</button>`;
 
+const isMobile = () => window.innerWidth <= 768;
+function defaultMobWeek(k) { const n = todayInfo(); return k === n.key ? wkOf(n.day) : 1; }
+let mobileWeek = defaultMobWeek(state.currentKey), mobileAllDays = false;
+function weekBounds(wn, days) {
+  const st = (wn - 1) * 7 + 1, en = Math.min(wn === 5 ? 31 : wn * 7, days);
+  return st <= days ? [st, en] : [1, Math.min(7, days)];
+}
+function activeDayRange(days) {
+  if (!isMobile() || mobileAllDays) return [1, days];
+  if ((mobileWeek - 1) * 7 + 1 > days) mobileWeek = 1;
+  return weekBounds(mobileWeek, days);
+}
+
 function renderSelectors() {
-  const mSel = $("monthSelect"), ySel = $("yearSelect");
-  if (!mSel.options.length) MONTHS.forEach((n, i) => mSel.add(new Option(n, String(i))));
+  const mSel = $("monthSelect"), ySel = $("yearSelect"), mob = isMobile();
+  mSel.innerHTML = "";
+  MONTHS.forEach((n, i) => mSel.add(new Option(mob ? n.slice(0, 3) : n, String(i))));
   const { year, monthIdx } = parseKey(state.currentKey); ySel.innerHTML = "";
   for (let y = Math.min(2023, year - 2); y <= Math.max(2030, year + 2); y++) ySel.add(new Option(String(y), String(y)));
   mSel.value = String(monthIdx); ySel.value = String(year);
@@ -183,38 +197,43 @@ function renderSummary() {
   const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), total = m.habits.length * days;
   let done = 0; for (const h of m.habits) for (const d of (m.checks[h.id] || [])) if (d >= 1 && d <= days) done++;
   const pct = total > 0 ? (done / total) * 100 : 0;
-  $("summaryText").textContent = `${done} / ${total} (${pct.toFixed(1)}%)`;
+  $("summaryText").textContent = isMobile() ? `${pct.toFixed(1)}%` : `${done} / ${total} (${pct.toFixed(1)}%)`;
   $("summaryFill").style.width = `${Math.min(100, pct).toFixed(1)}%`;
   document.querySelectorAll('[data-card-meta-type="barChart"]').forEach((el) => { el.textContent = `${MONTHS[monthIdx]} ${year} • Days 1–${days}`; });
 }
 
 function renderBarChartHtml() {
-  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), nh = m.habits.length;
-  const W = 868, H = 198, lx = 36, pw = W - lx - 6, ty = 14, ph = 116, cw = pw / days, bw = Math.max(10, Math.min(18, cw - 6));
-  let s = `<div class="chart-scroll"><div class="bar-chart-host"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily completion bar chart">`;
+  const { year, monthIdx } = parseKey(state.currentKey), totalDays = dim(year, monthIdx), m = getMonth(), nh = m.habits.length;
+  const [dStart, dEnd] = activeDayRange(totalDays), countDays = dEnd - dStart + 1, mobFit = isMobile() && !mobileAllDays;
+  const W = mobFit ? 360 : 868, H = mobFit ? 175 : 198, lx = 34, pw = W - lx - 6, ty = 14, ph = mobFit ? 96 : 116, cw = pw / countDays;
+  const bw = mobFit ? Math.max(18, Math.min(30, cw - 10)) : Math.max(10, Math.min(18, cw - 6));
+  let s = `<div class="chart-scroll"><div class="bar-chart-host${mobFit ? " mob-fit" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily completion bar chart">`;
   [0,25,50,75,100].forEach((v) => { const y = (ty + ph - (v / 100) * ph).toFixed(1); s += `<line x1="${lx}" y1="${y}" x2="${W - 6}" y2="${y}" stroke="var(--border-soft)"/>${v % 50 === 0 ? `<text x="${lx - 6}" y="${(+y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--charcoal)">${v}%</text>` : ""}`; });
-  for (let d = 1; d <= days; d++) {
+  for (let i = 0; i < countDays; i++) {
+    const d = dStart + i;
     let done = 0; for (const h of m.habits) if (isChecked(m, h.id, d)) done++;
-    const pct = nh > 0 ? (done / nh) * 100 : 0, cx = lx + (d - 0.5) * cw, bx = (cx - bw / 2).toFixed(1), bh = (pct / 100) * ph, by = (ty + ph - bh).toFixed(1);
-    if (d > 1 && (d - 1) % 7 === 0) s += `<line x1="${(lx + (d - 1) * cw).toFixed(1)}" y1="${ty}" x2="${(lx + (d - 1) * cw).toFixed(1)}" y2="${ty + ph + 46}" stroke="var(--border)" stroke-dasharray="2,2"/>`;
-    s += `<g><title>Day ${d}: ${done}/${nh} (${Math.round(pct)}%)</title><rect x="${bx}" y="${ty}" width="${bw.toFixed(1)}" height="${ph}" rx="2" fill="var(--border-soft)"/>${bh > 0 ? `<rect x="${bx}" y="${by}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${prefs.weeks[wkOf(d) - 1]}"/>` : ""}<text x="${cx.toFixed(1)}" y="${ty + ph + 14}" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ink)">${Math.round(pct)}%</text><text x="${cx.toFixed(1)}" y="${ty + ph + 27}" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--charcoal)">${done}</text><text x="${cx.toFixed(1)}" y="${ty + ph + 41}" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--charcoal)">${d}</text></g>`;
+    const pct = nh > 0 ? (done / nh) * 100 : 0, cx = lx + (i + 0.5) * cw, bx = (cx - bw / 2).toFixed(1), bh = (pct / 100) * ph, by = (ty + ph - bh).toFixed(1);
+    if (!mobFit && d > 1 && (d - 1) % 7 === 0) s += `<line x1="${(lx + i * cw).toFixed(1)}" y1="${ty}" x2="${(lx + i * cw).toFixed(1)}" y2="${ty + ph + 46}" stroke="var(--border)" stroke-dasharray="2,2"/>`;
+    s += `<g><title>Day ${d}: ${done}/${nh} (${Math.round(pct)}%)</title><rect x="${bx}" y="${ty}" width="${bw.toFixed(1)}" height="${ph}" rx="2" fill="var(--border-soft)"/>${bh > 0 ? `<rect x="${bx}" y="${by}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${prefs.weeks[wkOf(d) - 1]}"/>` : ""}<text x="${cx.toFixed(1)}" y="${ty + ph + 14}" text-anchor="middle" font-size="${mobFit ? 9.5 : 8.5}" font-weight="700" fill="var(--ink)">${Math.round(pct)}%</text><text x="${cx.toFixed(1)}" y="${ty + ph + 27}" text-anchor="middle" font-size="${mobFit ? 9.5 : 8.5}" font-weight="700" fill="var(--charcoal)">${done}</text><text x="${cx.toFixed(1)}" y="${ty + ph + 41}" text-anchor="middle" font-size="${mobFit ? 9.5 : 8.5}" font-weight="700" fill="var(--charcoal)">${d}</text></g>`;
   }
   return s + "</svg></div></div>";
 }
 
 function renderWeeklyDonutsHtml() {
-  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth();
+  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), mob = isMobile();
   return `<div class="donuts-grid">${[1,2,3,4,5].map((wn) => {
     const st = (wn - 1) * 7 + 1, en = Math.min(wn === 5 ? 31 : wn * 7, days), dc = en >= st ? en - st + 1 : 0, tot = m.habits.length * dc;
     let done = 0; if (dc > 0) for (const h of m.habits) for (let d = st; d <= en; d++) if (isChecked(m, h.id, d)) done++;
-    return `<div class="donut-item"><div class="donut-tag wk-${wn}">Week ${wn}</div>${donutSvg(tot > 0 ? (done / tot) * 100 : 0, 82, 31, 9, prefs.weeks[wn - 1], 12.5, `Week ${wn}`)}<div class="donut-sub tabular">${done} / ${tot}</div></div>`;
+    const act = mob && !mobileAllDays && wn === mobileWeek;
+    return `<div class="donut-item${act ? " is-active-wk" : ""}"><div class="donut-tag wk-${wn}">Week ${wn}</div>${donutSvg(tot > 0 ? (done / tot) * 100 : 0, 82, 31, 9, prefs.weeks[wn - 1], 12.5, `Week ${wn}`)}<div class="donut-sub tabular">${done} / ${tot}</div></div>`;
   }).join("")}</div>`;
 }
 
 function renderMatrixFooterHtml() {
-  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), n = m.habits.length;
+  const { year, monthIdx } = parseKey(state.currentKey), totalDays = dim(year, monthIdx), m = getMonth(), n = m.habits.length;
+  const [dStart, dEnd] = activeDayRange(totalDays);
   let r1 = '<tr><td class="col-num"></td><td class="col-habit foot-label">Completed</td>', r2 = '<tr><td class="col-num"></td><td class="col-habit foot-label">Completion %</td>';
-  for (let d = 1; d <= days; d++) {
+  for (let d = dStart; d <= dEnd; d++) {
     let done = 0; for (const h of m.habits) if (isChecked(m, h.id, d)) done++;
     r1 += `<td class="col-day tabular">${done}</td>`; r2 += `<td class="col-day tabular">${n > 0 ? Math.round((done / n) * 100) : 0}%</td>`;
   }
@@ -222,19 +241,34 @@ function renderMatrixFooterHtml() {
 }
 
 function renderMatrixHtml() {
-  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), now = todayInfo(), isCur = now.key === state.currentKey;
-  let h = '<div class="matrix-scroll"><table class="matrix-table" id="matrixTable"><thead><tr><th class="col-num" rowspan="3">#</th><th class="col-habit" rowspan="3" style="padding:0 10px">Daily Habit</th>';
-  for (let wn = 1; wn <= 5; wn++) { const st = (wn - 1) * 7 + 1, en = Math.min(wn === 5 ? 31 : wn * 7, days); if (en >= st) h += `<th class="wk-${wn}" colspan="${en - st + 1}">Week ${wn}</th>`; }
+  const { year, monthIdx } = parseKey(state.currentKey), totalDays = dim(year, monthIdx), m = getMonth(), now = todayInfo(), isCur = now.key === state.currentKey;
+  const [dStart, dEnd] = activeDayRange(totalDays), mobFocus = isMobile() && !mobileAllDays;
+  const [wkSt, wkEn] = weekBounds(mobileWeek, totalDays);
+  const wkBar = `<div class="mob-week-bar">
+    <div class="mob-wk-nav">
+      <button type="button" class="btn btn-xs" data-action="mob-wk-prev" aria-label="Previous week">&lsaquo;</button>
+      <span class="mob-wk-lbl">${mobileAllDays ? `All Days (1–${totalDays})` : `Week ${mobileWeek} (${MONTHS[monthIdx].slice(0,3)} ${wkSt}–${wkEn})`}</span>
+      <button type="button" class="btn btn-xs" data-action="mob-wk-next" aria-label="Next week">&rsaquo;</button>
+    </div>
+    <button type="button" class="btn btn-xs${mobileAllDays ? " active" : ""}" data-action="mob-wk-all">${mobileAllDays ? "Focus Week" : "All Days"}</button>
+  </div>`;
+
+  let h = `${wkBar}<div class="matrix-scroll"><table class="matrix-table${mobFocus ? " mob-focus" : ""}" id="matrixTable"><thead><tr><th class="col-num" rowspan="3">#</th><th class="col-habit" rowspan="3" style="padding:0 10px">Daily Habit</th>`;
+  if (mobFocus) {
+    h += `<th class="wk-${mobileWeek}" colspan="${dEnd - dStart + 1}">Week ${mobileWeek}</th>`;
+  } else {
+    for (let wn = 1; wn <= 5; wn++) { const st = (wn - 1) * 7 + 1, en = Math.min(wn === 5 ? 31 : wn * 7, totalDays); if (en >= st) h += `<th class="wk-${wn}" colspan="${en - st + 1}">Week ${wn}</th>`; }
+  }
   h += '<th class="col-del" rowspan="3">&times;</th></tr><tr>';
-  for (let d = 1; d <= days; d++) h += `<th class="col-day day-initial">${DAYS[new Date(year, monthIdx, d).getDay()]}</th>`;
+  for (let d = dStart; d <= dEnd; d++) h += `<th class="col-day day-initial">${DAYS[new Date(year, monthIdx, d).getDay()]}</th>`;
   h += '</tr><tr>';
-  for (let d = 1; d <= days; d++) h += `<th class="col-day day-num tabular${isCur && d === now.day ? " is-today" : ""}">${d}</th>`;
+  for (let d = dStart; d <= dEnd; d++) h += `<th class="col-day day-num tabular${isCur && d === now.day ? " is-today" : ""}">${d}</th>`;
   h += '</tr></thead><tbody>';
   h += m.habits.length ? m.habits.map((hab, i) => {
     let cells = "";
-    for (let d = 1; d <= days; d++) cells += `<td class="col-day day-cell${isCur && d === now.day ? " is-today-col" : ""}" data-action="toggle-day" data-id="${esc(hab.id)}" data-day="${d}">${chkHtml(wkOf(d), isChecked(m, hab.id, d), `Day ${d}`)}</td>`;
+    for (let d = dStart; d <= dEnd; d++) cells += `<td class="col-day day-cell${isCur && d === now.day ? " is-today-col" : ""}" data-action="toggle-day" data-id="${esc(hab.id)}" data-day="${d}">${chkHtml(wkOf(d), isChecked(m, hab.id, d), `Day ${d}`)}</td>`;
     return `<tr><td class="col-num tabular">${i + 1}</td><td class="col-habit"><div class="habit-cell-wrap"><input type="text" class="habit-edit" data-action="rename-daily" data-id="${esc(hab.id)}" value="${esc(hab.name)}" placeholder="Type habit or goal #${i + 1}..." maxlength="60"></div></td>${cells}<td class="col-del">${delBtn("delete-daily",`data-id="${esc(hab.id)}"`)}</td></tr>`;
-  }).join("") : `<tr><td class="col-num"></td><td class="col-habit" style="padding:10px;font-weight:600">No rows</td><td colspan="${days + 1}" class="empty-row">Add a row below</td></tr>`;
+  }).join("") : `<tr><td class="col-num"></td><td class="col-habit" style="padding:10px;font-weight:600">No rows</td><td colspan="${(dEnd - dStart + 1) + 1}" class="empty-row">Add a row below</td></tr>`;
   return h + `</tbody><tfoot id="matrixFoot">${renderMatrixFooterHtml()}</tfoot></table></div>${addRowBar("newHabitInput","New daily habit or goal...","add-daily","btn-accent")}`;
 }
 
@@ -310,13 +344,14 @@ function getMoodMap(card) {
 }
 
 function renderMoodTrackerHtml(card) {
-  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx);
+  const { year, monthIdx } = parseKey(state.currentKey), totalDays = dim(year, monthIdx);
   const now = todayInfo(), isCur = now.key === state.currentKey;
   const targetDay = isCur ? now.day : 1, moodMap = getMoodMap(card), cid = esc(card.id);
   const activeLvl = +moodMap[String(targetDay)] || 0;
+  const [dStart, dEnd] = activeDayRange(totalDays), countDays = dEnd - dStart + 1, mobFit = isMobile() && !mobileAllDays;
 
   let logged = 0, sum = 0;
-  for (let d = 1; d <= days; d++) { const v = +moodMap[String(d)]; if (v >= 1 && v <= 4) { logged++; sum += v; } }
+  for (let d = 1; d <= totalDays; d++) { const v = +moodMap[String(d)]; if (v >= 1 && v <= 4) { logged++; sum += v; } }
   const avg = logged ? (sum / logged).toFixed(1) : "—";
   const avgLbl = logged ? (MOODS.find((x) => x.level === Math.round(sum / logged))?.label || "") : "";
 
@@ -325,21 +360,21 @@ function renderMoodTrackerHtml(card) {
     return `<button type="button" class="mood-pill${on ? " active" : ""}" style="${on ? `border-color:${md.color}` : ""}" data-action="toggle-mood" data-card="${cid}" data-day="${targetDay}" data-level="${md.level}"><span class="mood-dot" style="background:${md.color}"></span>${md.label}</button>`;
   }).join("");
 
-  const W = 880, H = 182, lx = 66, pw = W - lx - 14, colW = pw / days;
-  const rowY = { 4: 26, 3: 64, 2: 102, 1: 140 };
-  let svg = `<div class="chart-scroll"><div class="mood-chart-host"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Mood Tracker Line Chart">`;
+  const W = mobFit ? 360 : 880, H = mobFit ? 172 : 182, lx = mobFit ? 58 : 66, pw = W - lx - 12, colW = pw / countDays;
+  const rowY = { 4: 24, 3: 60, 2: 96, 1: 132 };
+  let svg = `<div class="chart-scroll"><div class="mood-chart-host${mobFit ? " mob-fit" : ""}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Mood Tracker Line Chart">`;
 
   for (const md of MOODS) {
     const y = rowY[md.level];
     svg += `<line x1="${lx}" y1="${y}" x2="${W - 10}" y2="${y}" stroke="var(--border-soft)" stroke-width="1"/>`;
-    svg += `<circle cx="14" cy="${y}" r="4.5" fill="${md.color}"/><text x="24" y="${y + 3.5}" font-size="10.5" font-weight="700" fill="var(--ink)">${md.label}</text>`;
+    svg += `<circle cx="12" cy="${y}" r="4.5" fill="${md.color}"/><text x="21" y="${y + 3.5}" font-size="10.5" font-weight="700" fill="var(--ink)">${md.label}</text>`;
   }
 
   const pts = [];
-  for (let d = 1; d <= days; d++) {
-    const cx = lx + (d - 0.5) * colW;
-    svg += `<line x1="${cx.toFixed(1)}" y1="14" x2="${cx.toFixed(1)}" y2="152" stroke="var(--border-soft)" stroke-opacity="0.55" stroke-dasharray="2,2"/>`;
-    svg += `<text x="${cx.toFixed(1)}" y="170" text-anchor="middle" font-size="9" font-weight="${isCur && d === now.day ? "800" : "700"}" fill="${isCur && d === now.day ? "var(--accent)" : "var(--charcoal)"}">${d}</text>`;
+  for (let i = 0; i < countDays; i++) {
+    const d = dStart + i, cx = lx + (i + 0.5) * colW;
+    svg += `<line x1="${cx.toFixed(1)}" y1="12" x2="${cx.toFixed(1)}" y2="144" stroke="var(--border-soft)" stroke-opacity="0.55" stroke-dasharray="2,2"/>`;
+    svg += `<text x="${cx.toFixed(1)}" y="${mobFit ? 160 : 166}" text-anchor="middle" font-size="${mobFit ? 10 : 9}" font-weight="${isCur && d === now.day ? "800" : "700"}" fill="${isCur && d === now.day ? "var(--accent)" : "var(--charcoal)"}">${d}</text>`;
     const lv = +moodMap[String(d)];
     if (lv >= 1 && lv <= 4) pts.push({ d, lv, cx, cy: rowY[lv], color: MOODS.find((x) => x.level === lv).color });
   }
@@ -348,13 +383,13 @@ function renderMoodTrackerHtml(card) {
     svg += `<polyline fill="none" stroke="var(--charcoal)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p) => `${p.cx.toFixed(1)},${p.cy}`).join(" ")}"/>`;
   }
 
-  for (let d = 1; d <= days; d++) {
-    const cx = lx + (d - 0.5) * colW, loggedLv = +moodMap[String(d)] || 0;
+  for (let i = 0; i < countDays; i++) {
+    const d = dStart + i, cx = lx + (i + 0.5) * colW, loggedLv = +moodMap[String(d)] || 0;
     for (const md of MOODS) {
       const cy = rowY[md.level], isSel = loggedLv === md.level;
       svg += `<g class="mood-hit" data-action="toggle-mood" data-card="${cid}" data-day="${d}" data-level="${md.level}">`;
       svg += `<title>Day ${d}: ${md.label}${isSel ? " (click to clear)" : ""}</title>`;
-      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy}" r="10" fill="transparent"/>`;
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy}" r="${mobFit ? 13 : 10}" fill="transparent"/>`;
       svg += isSel
         ? `<circle cx="${cx.toFixed(1)}" cy="${cy}" r="5.5" fill="${md.color}" stroke="var(--card)" stroke-width="2"/>`
         : `<circle class="mood-hover-ring" cx="${cx.toFixed(1)}" cy="${cy}" r="4" fill="none" stroke="transparent" stroke-width="1.5"/>`;
@@ -572,7 +607,7 @@ async function initFirebase() {
 
 const touch = (m) => { const now = Date.now(); if (m) { m.updatedAt = now; m.touched = true; } state.updatedAt = now; state.touched = true; saveLocal(); scheduleSync(); };
 const touchPrefs = () => { prefs.updatedAt = Date.now(); savePrefsLocal(); applyPrefs(); schedulePrefSync(); };
-const switchMonth = (k) => { state.currentKey = k; getMonth(k); saveLocal(); renderAll(); };
+const switchMonth = (k) => { state.currentKey = k; mobileWeek = defaultMobWeek(k); getMonth(k); saveLocal(); renderAll(); };
 
 let undoSnap = null, toastT = null;
 const showUndo = (msg, snap) => { undoSnap = snap; $("toastMsg").textContent = msg; $("undoToast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $("undoToast").hidden = true; undoSnap = null; }, 6000); };
@@ -638,7 +673,16 @@ function initGridDnD() {
   function clearPreview() { if (preview) { preview.remove(); preview = null; } }
 
   grid.addEventListener("pointerdown", (e) => {
-    if (window.innerWidth <= 768) return;
+    if (isMobile()) {
+      const h = e.target.closest("[data-drag-handle]");
+      if (!h) return;
+      e.preventDefault(); closeAllMenus();
+      const id = h.dataset.dragHandle, card = state.layout.find((c) => c.id === id), el = grid.querySelector(`[data-card-id="${CSS.escape(id)}"]`);
+      if (!card || !el) return;
+      op = { mode:"mob", id, card, el, tgtId:null };
+      el.classList.add("is-dragging");
+      return;
+    }
     const rz = e.target.closest("[data-rz]");
     if (rz) {
       e.preventDefault(); closeAllMenus();
@@ -664,7 +708,13 @@ function initGridDnD() {
 
   window.addEventListener("pointermove", (e) => {
     if (!op) return;
-    if (op.mode === "drag") {
+    if (op.mode === "mob") {
+      const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList?.contains("widget-card"));
+      const oid = over?.dataset.cardId || null;
+      if (op.tgtId && op.tgtId !== oid) grid.querySelector(`[data-card-id="${CSS.escape(op.tgtId)}"]`)?.classList.remove("is-resizing");
+      op.tgtId = oid && oid !== op.id ? oid : null;
+      if (op.tgtId) over.classList.add("is-resizing");
+    } else if (op.mode === "drag") {
       const relX = e.clientX - op.gLeft - op.grabDx, relY = e.clientY - op.gTop - op.grabDy;
       op.newX = Math.max(0, Math.min(GRID_COLS - op.card.w, Math.round(relX / op.colStep)));
       op.newY = Math.max(0, Math.round(relY / op.rowStep));
@@ -681,7 +731,16 @@ function initGridDnD() {
     if (!op) return;
     clearPreview();
     op.el.classList.remove("is-dragging", "is-resizing");
-    if (op.mode === "drag") {
+    if (op.mode === "mob") {
+      if (op.tgtId) {
+        const tgt = state.layout.find((c) => c.id === op.tgtId);
+        grid.querySelector(`[data-card-id="${CSS.escape(op.tgtId)}"]`)?.classList.remove("is-resizing");
+        if (tgt) {
+          const tx = tgt.x, ty = tgt.y; tgt.x = op.card.x; tgt.y = op.card.y; op.card.x = tx; op.card.y = ty;
+          resolveCollisions(op.card.id, state.layout); touch(null); renderGrid();
+        }
+      }
+    } else if (op.mode === "drag") {
       if (op.newX !== op.card.x || op.newY !== op.card.y) {
         op.card.x = op.newX; op.card.y = op.newY;
         resolveCollisions(op.card.id, state.layout);
@@ -849,7 +908,13 @@ function bindEvents() {
     const el = e.target.closest("[data-action]"); if (!el) return;
     const act = el.getAttribute("data-action"), id = el.getAttribute("data-id"), cid = el.getAttribute("data-card"), m = getMonth();
     if (act === "card-menu") { e.stopPropagation(); openCardMenu(cid, el); }
-    else if (act === "toggle-mood") {
+    else if (act === "mob-wk-prev" || act === "mob-wk-next" || act === "mob-wk-all") {
+      const { year, monthIdx } = parseKey(state.currentKey), totalDays = dim(year, monthIdx), maxW = totalDays > 28 ? 5 : 4;
+      if (act === "mob-wk-all") mobileAllDays = !mobileAllDays;
+      else if (act === "mob-wk-prev") { mobileAllDays = false; mobileWeek = mobileWeek > 1 ? mobileWeek - 1 : maxW; }
+      else { mobileAllDays = false; mobileWeek = mobileWeek < maxW ? mobileWeek + 1 : 1; }
+      refreshByType("matrix"); refreshByType("barChart"); refreshByType("weeklyDonuts"); refreshByType("moodTracker");
+    } else if (act === "toggle-mood") {
       const card = state.layout.find((x) => x.id === cid), day = String(el.getAttribute("data-day")), lvl = +el.getAttribute("data-level");
       if (!card) return;
       const map = getMoodMap(card);
@@ -942,6 +1007,7 @@ function bindEvents() {
       if (h) { h.goal = clampGoal(e.target.value); e.target.value = String(h.goal); touch(m); refreshByType("leaderboard"); refreshByType("progressTable"); }
     }
   });
+  window.matchMedia("(max-width: 768px)").addEventListener("change", () => renderAll());
 }
 
 applyPrefs(); renderAll(); bindEvents(); initGridDnD(); initFirebase();

@@ -42,11 +42,13 @@
       </div>
     </div>
 
+    <span class="mob-break" aria-hidden="true"></span>
+
     <!-- Right Zone: + Add Card, Account Pill / Sign In, More Menu -->
     <div class="top-right">
       <button type="button" id="addCardBtn" class="btn btn-accent">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
-        <span>Add Card</span>
+        <span>Add<span class="hide-sm"> Card</span></span>
       </button>
 
       <!-- Logged Out: Single Sign In Button -->
@@ -74,7 +76,7 @@
       </div>
 
       <!-- Overflow More Options (⋮) Menu -->
-      <div class="pop-wrap">
+      <div class="pop-wrap more-wrap">
         <button type="button" id="moreBtn" class="btn btn-icon" aria-haspopup="menu" aria-expanded="false" title="More options">&#8942;</button>
         <div id="moreMenu" class="menu-pop more-pop" hidden role="menu">
           <button type="button" class="menu-item" data-more="theme">&#127912; Theme &amp; Style</button>
