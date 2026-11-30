@@ -9,9 +9,16 @@ const FIREBASE_CONFIG = {
 const STATE_KEY = "gridpulse_v2", PREFS_KEY = "gridpulse_prefs_v1";
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DAYS = ["S","M","T","W","T","F","S"];
+const GRID_COLS = 24, ROW_H = 40, GRID_GAP = 12;
 const PIE_COLORS = ["#3B5998","#8E4A67","#3D7A63","#8C6239","#5A5278","#2563EB","#0F766E","#B45309"];
 const HDR_SWATCHES = ["#8FAADC","#C48BA3","#8AB8A6","#CCA682","#A39EC0","#E2E8F0"];
-const SPANS = [["S",4],["M",6],["L",8],["Full",12]];
+const SPANS = [["S",6],["M",12],["L",16],["Full",24]];
+const MOODS = [
+  { level:4, label:"Great", color:"#10B981" },
+  { level:3, label:"Good", color:"#3B82F6" },
+  { level:2, label:"Low", color:"#F59E0B" },
+  { level:1, label:"Rough", color:"#EF4444" }
+];
 const PRESETS = {
   classic: { n:"Classic Pastel Sheet", bg:"#F8FAFC", card:"#FFFFFF", head:"#F1F5F9", bd:"#CBD5E1", bds:"#E2E8F0", ink:"#0F172A", acc:"#3B5998", w:["#3B5998","#8E4A67","#3D7A63","#8C6239","#5A5278"], h:["#8FAADC","#C48BA3","#8AB8A6","#CCA682","#A39EC0"] },
   warm: { n:"Warm Paper Planner", bg:"#FAF6F0", card:"#FFFDF9", head:"#F3ECE1", bd:"#D6CFC2", bds:"#E8E0D2", ink:"#292524", acc:"#9A4D2C", w:["#9A4D2C","#5B6D38","#B47B2B","#7C5A46","#6B5E7A"], h:["#D9A78E","#AEBFA0","#DEC089","#CBB2A3","#B9AFC7"] },
@@ -27,13 +34,14 @@ const FONTS = {
 const DENSITIES = { compact:["15px","27px","3px 6px"], standard:["17px","32px","5px 8px"], spacious:["22px","38px","8px 11px"] };
 const CARD_STYLES = { sharp:["2px","1px solid var(--border)","none"], rounded:["10px","1px solid var(--border)","0 2px 8px rgba(0,0,0,0.07)"], borderless:["6px","1px solid transparent","0 1px 3px rgba(0,0,0,0.07)"] };
 const DEFAULT_LAYOUT = [
-  { id:"barChart", type:"barChart", title:"Daily Completion", span:8, height:null, color:"" },
-  { id:"weeklyDonuts", type:"weeklyDonuts", title:"Weekly Progress", span:4, height:null, color:"" },
-  { id:"matrix", type:"matrix", title:"Daily Habit Matrix", span:12, height:null, color:"" },
-  { id:"weeklyHabits", type:"weeklyHabits", title:"Weekly Habits", span:6, height:null, color:"" },
-  { id:"monthlyHabits", type:"monthlyHabits", title:"Monthly Habits", span:6, height:null, color:"" },
-  { id:"leaderboard", type:"leaderboard", title:"Top 10 Habits", span:4, height:null, color:"" },
-  { id:"progressTable", type:"progressTable", title:"Daily Progress Breakdown", span:8, height:null, color:"" }
+  { id:"barChart", type:"barChart", title:"Daily Completion", x:0, y:0, w:16, h:7, manuallySized:false, color:"" },
+  { id:"weeklyDonuts", type:"weeklyDonuts", title:"Weekly Progress", x:16, y:0, w:8, h:7, manuallySized:false, color:"" },
+  { id:"matrix", type:"matrix", title:"Daily Habit Matrix", x:0, y:7, w:24, h:12, manuallySized:false, color:"" },
+  { id:"weeklyHabits", type:"weeklyHabits", title:"Weekly Habits", x:0, y:19, w:12, h:8, manuallySized:false, color:"" },
+  { id:"monthlyHabits", type:"monthlyHabits", title:"Monthly Habits", x:12, y:19, w:12, h:8, manuallySized:false, color:"" },
+  { id:"leaderboard", type:"leaderboard", title:"Top 10 Habits", x:0, y:27, w:9, h:9, manuallySized:false, color:"" },
+  { id:"progressTable", type:"progressTable", title:"Daily Progress Breakdown", x:9, y:27, w:15, h:9, manuallySized:false, color:"" },
+  { id:"moodTracker", type:"moodTracker", title:"Daily Mood Tracker", x:0, y:36, w:24, h:7, manuallySized:false, color:"" }
 ];
 const TEMPLATES = {
   blank: { d:Array(8).fill(""), w:Array(4).fill(""), m:Array(4).fill("") },
@@ -85,6 +93,7 @@ function makeBlankMonth(tpl) {
   return {
     habits: has ? tpl.habits.map((h) => ({ id:h.id || uid(), name:String(h.name || ""), goal:clampGoal(h.goal) })) : Array.from({ length:8 }, () => ({ id:uid(), name:"", goal:30 })),
     checks: {},
+    moods: {},
     weeklyHabits: has && tpl.weeklyHabits ? tpl.weeklyHabits.map((w) => ({ id:w.id || uid(), name:String(w.name || ""), weeks:[false,false,false,false,false] })) : Array.from({ length:4 }, () => ({ id:uid(), name:"", weeks:[false,false,false,false,false] })),
     monthlyHabits: has && tpl.monthlyHabits ? tpl.monthlyHabits.map((m) => ({ id:m.id || uid(), name:String(m.name || ""), done:false })) : Array.from({ length:4 }, () => ({ id:uid(), name:"", done:false })),
     updatedAt:0, touched:false
@@ -94,23 +103,44 @@ function normMonth(d) {
   return {
     habits: Array.isArray(d.habits) ? d.habits.map((h) => ({ id:String(h.id || uid()), name:String(h.name ?? ""), goal:clampGoal(h.goal) })) : [],
     checks: d.checks && typeof d.checks === "object" ? d.checks : {},
+    moods: d.moods && typeof d.moods === "object" ? d.moods : {},
     weeklyHabits: Array.isArray(d.weeklyHabits) ? d.weeklyHabits.map((w) => ({ id:String(w.id || uid()), name:String(w.name ?? ""), weeks:[0,1,2,3,4].map((i) => !!w.weeks?.[i]) })) : [],
     monthlyHabits: Array.isArray(d.monthlyHabits) ? d.monthlyHabits.map((x) => ({ id:String(x.id || uid()), name:String(x.name ?? ""), done:!!x.done })) : [],
     updatedAt:Number(d.updatedAt) || 0, touched:!!d.touched
   };
 }
+function packLegacyLayout(list) {
+  let cx = 0, cy = 0, rowMaxH = 0;
+  for (const c of list) {
+    if (cx + c.w > GRID_COLS) { cx = 0; cy += rowMaxH; rowMaxH = 0; }
+    c.x = cx; c.y = cy; cx += c.w; rowMaxH = Math.max(rowMaxH, c.h);
+  }
+}
 function normalizeState(raw) {
-  const now = todayInfo(), base = { currentKey:raw && /^\d{4}-\d{2}$/.test(raw.currentKey) ? raw.currentKey : now.key, months:{}, layout:DEFAULT_LAYOUT.map((c) => ({ ...c })), updatedAt:Number(raw?.updatedAt) || 0, touched:!!raw?.touched };
+  const now = todayInfo(), base = { currentKey:raw && /^\d{4}-\d{2}$/.test(raw.currentKey) ? raw.currentKey : now.key, months:{}, layout:DEFAULT_LAYOUT.map((c) => ({ ...c })), layoutVersion:2, updatedAt:Number(raw?.updatedAt) || 0, touched:!!raw?.touched };
   if (raw?.months) for (const [k, v] of Object.entries(raw.months)) if (/^\d{4}-\d{2}$/.test(k) && v) base.months[k] = normMonth(v);
   if (!base.months[base.currentKey]) base.months[base.currentKey] = makeBlankMonth(null);
   if (Array.isArray(raw?.layout) && raw.layout.length) {
     const seen = new Set(), list = [];
+    let needsPack = false;
     for (const c of raw.layout) {
       if (!c?.id || seen.has(c.id)) continue; seen.add(c.id);
       const def = DEFAULT_LAYOUT.find((d) => d.id === c.id), color = isHex(c.color) ? c.color : "";
-      const span = [4,6,8,12].includes(+c.span) ? +c.span : (def?.span || 6), height = Number(c.height) >= 150 ? Number(c.height) : null;
-      if (def) list.push({ ...def, title:String(c.title || def.title), span, height, color });
-      else list.push({ id:String(c.id), type:String(c.type || "notes"), title:String(c.title || "Custom Card"), span, height, color, custom:!!c.custom, data:c.data || {} });
+      const has2D = Number.isFinite(+c.x) && Number.isFinite(+c.y) && Number.isFinite(+c.w) && Number.isFinite(+c.h);
+      let w = has2D ? Math.max(4, Math.min(GRID_COLS, +c.w)) : (({ 4:6, 6:12, 8:16, 12:24 }[+c.span]) || def?.w || 12);
+      let h = has2D ? Math.max(4, Math.min(40, +c.h)) : (def?.h || 7);
+      let x = has2D ? Math.max(0, Math.min(GRID_COLS - w, +c.x)) : 0;
+      let y = has2D ? Math.max(0, +c.y) : 0;
+      if (!has2D) needsPack = true;
+      const item = def
+        ? { ...def, title:String(c.title || def.title), x, y, w, h, manuallySized:!!c.manuallySized, color }
+        : { id:String(c.id), type:String(c.type || "notes"), title:String(c.title || "Custom Card"), x, y, w, h, manuallySized:!!c.manuallySized, color, custom:!!c.custom, data:c.data || {} };
+      list.push(item);
+    }
+    if (needsPack) packLegacyLayout(list);
+    if (raw.layoutVersion !== 2 && !seen.has("moodTracker")) {
+      const maxY = list.reduce((mx, c) => Math.max(mx, c.y + c.h), 0);
+      list.push({ ...DEFAULT_LAYOUT.find((d) => d.id === "moodTracker"), y:maxY });
     }
     base.layout = list;
   }
@@ -269,29 +299,141 @@ function renderCustomCardBody(card) {
   return `<textarea class="notes-area" data-action="notes-edit" data-card="${cid}" placeholder="Write quick targets, formulas, or reminders...">${esc(d.text || "")}</textarea>`;
 }
 
-const renderCardBodyContent = (c) => ({ barChart:renderBarChartHtml, weeklyDonuts:renderWeeklyDonutsHtml, matrix:renderMatrixHtml, weeklyHabits:renderWeeklyHabitsHtml, monthlyHabits:renderMonthlyHabitsHtml, leaderboard:renderLeaderboardHtml, progressTable:renderProgressTableHtml }[c.type] || (() => renderCustomCardBody(c)))();
+function getMoodMap(card) {
+  if (card && card.id !== "moodTracker") {
+    const d = card.data || (card.data = {});
+    const byM = d.moods || (d.moods = {});
+    return byM[state.currentKey] || (byM[state.currentKey] = {});
+  }
+  const m = getMonth();
+  return m.moods || (m.moods = {});
+}
 
-// --- Clean Card Grid & Scalable Three-Dot (⋮) Menu ---
+function renderMoodTrackerHtml(card) {
+  const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx);
+  const now = todayInfo(), isCur = now.key === state.currentKey;
+  const targetDay = isCur ? now.day : 1, moodMap = getMoodMap(card), cid = esc(card.id);
+  const activeLvl = +moodMap[String(targetDay)] || 0;
+
+  let logged = 0, sum = 0;
+  for (let d = 1; d <= days; d++) { const v = +moodMap[String(d)]; if (v >= 1 && v <= 4) { logged++; sum += v; } }
+  const avg = logged ? (sum / logged).toFixed(1) : "—";
+  const avgLbl = logged ? (MOODS.find((x) => x.level === Math.round(sum / logged))?.label || "") : "";
+
+  const pills = MOODS.map((md) => {
+    const on = activeLvl === md.level;
+    return `<button type="button" class="mood-pill${on ? " active" : ""}" style="${on ? `border-color:${md.color}` : ""}" data-action="toggle-mood" data-card="${cid}" data-day="${targetDay}" data-level="${md.level}"><span class="mood-dot" style="background:${md.color}"></span>${md.label}</button>`;
+  }).join("");
+
+  const W = 880, H = 182, lx = 66, pw = W - lx - 14, colW = pw / days;
+  const rowY = { 4: 26, 3: 64, 2: 102, 1: 140 };
+  let svg = `<div class="chart-scroll"><div class="mood-chart-host"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Mood Tracker Line Chart">`;
+
+  for (const md of MOODS) {
+    const y = rowY[md.level];
+    svg += `<line x1="${lx}" y1="${y}" x2="${W - 10}" y2="${y}" stroke="var(--border-soft)" stroke-width="1"/>`;
+    svg += `<circle cx="14" cy="${y}" r="4.5" fill="${md.color}"/><text x="24" y="${y + 3.5}" font-size="10.5" font-weight="700" fill="var(--ink)">${md.label}</text>`;
+  }
+
+  const pts = [];
+  for (let d = 1; d <= days; d++) {
+    const cx = lx + (d - 0.5) * colW;
+    svg += `<line x1="${cx.toFixed(1)}" y1="14" x2="${cx.toFixed(1)}" y2="152" stroke="var(--border-soft)" stroke-opacity="0.55" stroke-dasharray="2,2"/>`;
+    svg += `<text x="${cx.toFixed(1)}" y="170" text-anchor="middle" font-size="9" font-weight="${isCur && d === now.day ? "800" : "700"}" fill="${isCur && d === now.day ? "var(--accent)" : "var(--charcoal)"}">${d}</text>`;
+    const lv = +moodMap[String(d)];
+    if (lv >= 1 && lv <= 4) pts.push({ d, lv, cx, cy: rowY[lv], color: MOODS.find((x) => x.level === lv).color });
+  }
+
+  if (pts.length > 1) {
+    svg += `<polyline fill="none" stroke="var(--charcoal)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p) => `${p.cx.toFixed(1)},${p.cy}`).join(" ")}"/>`;
+  }
+
+  for (let d = 1; d <= days; d++) {
+    const cx = lx + (d - 0.5) * colW, loggedLv = +moodMap[String(d)] || 0;
+    for (const md of MOODS) {
+      const cy = rowY[md.level], isSel = loggedLv === md.level;
+      svg += `<g class="mood-hit" data-action="toggle-mood" data-card="${cid}" data-day="${d}" data-level="${md.level}">`;
+      svg += `<title>Day ${d}: ${md.label}${isSel ? " (click to clear)" : ""}</title>`;
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy}" r="10" fill="transparent"/>`;
+      svg += isSel
+        ? `<circle cx="${cx.toFixed(1)}" cy="${cy}" r="5.5" fill="${md.color}" stroke="var(--card)" stroke-width="2"/>`
+        : `<circle class="mood-hover-ring" cx="${cx.toFixed(1)}" cy="${cy}" r="4" fill="none" stroke="transparent" stroke-width="1.5"/>`;
+      svg += `</g>`;
+    }
+  }
+  svg += `</svg></div></div>`;
+
+  return `<div class="mood-bar"><div class="mood-pills"><span class="mood-meta">${isCur ? `Today (Day ${targetDay}):` : `Day ${targetDay}:`}</span>${pills}</div><span class="mood-meta tabular">${logged} day${logged === 1 ? "" : "s"} logged &bull; Avg: ${avg}${avgLbl ? ` (${avgLbl})` : ""}</span></div>${svg}`;
+}
+
+const renderCardBodyContent = (c) => ({ barChart:renderBarChartHtml, weeklyDonuts:renderWeeklyDonutsHtml, matrix:renderMatrixHtml, weeklyHabits:renderWeeklyHabitsHtml, monthlyHabits:renderMonthlyHabitsHtml, leaderboard:renderLeaderboardHtml, progressTable:renderProgressTableHtml, moodTracker:() => renderMoodTrackerHtml(c) }[c.type] || (() => renderCustomCardBody(c)))();
+
+// --- 2D Freehand Grid Rendering & Collision / Smart Resize Helpers ---
 let editingTitleId = null;
+
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function resolveCollisions(anchorId, layout) {
+  const queue = [anchorId], seen = new Set();
+  while (queue.length) {
+    const a = layout.find((c) => c.id === queue.shift());
+    if (!a) continue;
+    for (const b of layout) {
+      if (b.id === a.id) continue;
+      if (overlaps(a, b)) {
+        b.y = a.y + a.h;
+        const key = `${b.id}:${b.y}`;
+        if (!seen.has(key)) { seen.add(key); queue.push(b.id); }
+      }
+    }
+  }
+}
+
+function applySmartHorizontalResize(card, oldW, layout) {
+  const oldR = card.x + oldW, newR = card.x + card.w;
+  const vOverlap = (b) => b.id !== card.id && b.y < card.y + card.h && b.y + b.h > card.y;
+  if (newR > oldR) {
+    for (const b of layout) {
+      if (!vOverlap(b) || b.x < oldR || b.x >= newR) continue;
+      if (!b.manuallySized) {
+        const bRight = b.x + b.w, rem = bRight - newR;
+        if (rem >= 4) { b.x = newR; b.w = rem; }
+      }
+    }
+  } else if (newR < oldR) {
+    for (const b of layout) {
+      if (!vOverlap(b) || b.x !== oldR || b.manuallySized) continue;
+      const probe = { id:b.id, x:newR, y:b.y, w:oldR - newR, h:b.h };
+      const blocked = layout.some((o) => o.id !== b.id && o.id !== card.id && overlaps(probe, o));
+      if (!blocked) { b.w += (oldR - newR); b.x = newR; }
+    }
+  }
+}
 
 function renderGrid() {
   const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx);
-  $("dashboardGrid").innerHTML = state.layout.map((c) => {
-    const cid = esc(c.id), hs = c.height ? `height:${c.height}px;` : "", hdr = c.color ? `background:${c.color};color:${isLight(c.color) ? "#0F172A" : "#F8FAFC"};` : "";
-    const meta = c.type === "barChart" ? `${MONTHS[monthIdx]} ${year} • Days 1–${days}` : c.type === "weeklyDonuts" ? "Weeks 1–5" : "";
+  const sorted = [...state.layout].sort((a, b) => a.y - b.y || a.x - b.x);
+  $("dashboardGrid").innerHTML = sorted.map((c) => {
+    const cid = esc(c.id), hdr = c.color ? `background:${c.color};color:${isLight(c.color) ? "#0F172A" : "#F8FAFC"};` : "";
+    const meta = c.type === "barChart" ? `${MONTHS[monthIdx]} ${year} • Days 1–${days}` : c.type === "weeklyDonuts" ? "Weeks 1–5" : c.type === "moodTracker" ? `${MONTHS[monthIdx]} ${year}` : "";
     const titleEl = editingTitleId === c.id
       ? `<input type="text" class="card-title-input" id="titleEdit-${cid}" data-action="rename-card" data-card="${cid}" value="${esc(c.title)}" maxlength="50">`
       : `<span class="card-title-txt" data-action="dbl-rename" data-card="${cid}" title="Double-click or use ⋮ to rename">${esc(c.title)}</span>`;
-    return `<section class="widget-card" data-card-id="${cid}" data-span="${c.span}" style="grid-column:span ${c.span};${hs}">
+    return `<section class="widget-card" data-card-id="${cid}" style="grid-column:${c.x + 1} / span ${c.w};grid-row:${c.y + 1} / span ${c.h}">
       <div class="card-head" style="${hdr}">
         <div class="card-head-left">
-          <span class="drag-handle" data-drag-handle="${cid}" title="Drag to reorder">&#8942;&#8942;</span>
+          <span class="drag-handle" data-drag-handle="${cid}" title="Drag anywhere">&#8942;&#8942;</span>
           ${titleEl}
           ${meta ? `<span class="card-meta tabular" data-card-meta-type="${esc(c.type)}">${esc(meta)}</span>` : ""}
         </div>
         <button type="button" class="card-dots-btn" data-action="card-menu" data-card="${cid}" aria-haspopup="menu" title="Card options">&#8942;</button>
       </div>
       <div class="card-body" data-card-body="${cid}">${renderCardBodyContent(c)}</div>
+      <div class="rz-handle rz-r" data-rz="r" data-card="${cid}" title="Resize width"></div>
+      <div class="rz-handle rz-b" data-rz="b" data-card="${cid}" title="Resize height"></div>
+      <div class="rz-handle rz-br" data-rz="br" data-card="${cid}" title="Resize width &amp; height"></div>
     </section>`;
   }).join("");
   if (editingTitleId) {
@@ -336,8 +478,8 @@ function openCardMenu(cid, anchorEl) {
   portal.innerHTML = `
     <button type="button" class="menu-item" data-cmenu="rename" data-card="${ecid}">&#9998; Rename Card</button>
     <div class="menu-section">
-      <div class="menu-sub-lbl">Card Width</div>
-      <div class="size-group">${SPANS.map(([l, v]) => `<button type="button" class="size-btn${c.span === v ? " active" : ""}" data-cmenu="span" data-span="${v}" data-card="${ecid}">${l}</button>`).join("")}</div>
+      <div class="menu-sub-lbl">Card Width ${c.manuallySized ? "(Manual)" : "(Auto-Fit)"}</div>
+      <div class="size-group">${SPANS.map(([l, v]) => `<button type="button" class="size-btn${c.w === v ? " active" : ""}" data-cmenu="span" data-span="${v}" data-card="${ecid}">${l}</button>`).join("")}</div>
     </div>
     <div class="menu-section">
       <div class="menu-sub-lbl">Header Color</div>
@@ -347,6 +489,7 @@ function openCardMenu(cid, anchorEl) {
         <input type="color" class="card-color-pick" data-cmenu-color="${ecid}" value="${c.color || prefs.card}" title="Custom color">
       </div>
     </div>
+    <button type="button" class="menu-item" data-cmenu="autofit" data-card="${ecid}">&#8634; Reset Auto-Fit</button>
     <button type="button" class="menu-item" data-cmenu="duplicate" data-card="${ecid}">&#10697; Duplicate Card</button>
     <hr class="menu-div">
     <button type="button" class="menu-item danger" data-cmenu="delete" data-card="${ecid}">&#128465; Delete Card</button>`;
@@ -436,7 +579,8 @@ const showUndo = (msg, snap) => { undoSnap = snap; $("toastMsg").textContent = m
 
 function renderBuilderFields(type) {
   const h = $("builderFields");
-  if (type === "pie") h.innerHTML = `<div class="field-row"><label class="field-label">Chart Style</label><select id="bldPieMode" class="select-ctrl full"><option value="donut">Donut Ring</option><option value="pie">Solid Pie</option></select></div><div class="field-row"><label class="field-label">Slices</label><div id="bldSlices"><div class="slice-row"><input type="text" class="input-ctrl" value="Focus"><input type="number" class="input-ctrl" value="50" min="0">${delBtn("bld-del","data-bld-del")}</div><div class="slice-row" style="margin-top:6px"><input type="text" class="input-ctrl" value="Practice"><input type="number" class="input-ctrl" value="30" min="0">${delBtn("bld-del","data-bld-del")}</div></div><button type="button" id="bldAddSlice" class="btn btn-xs" style="margin-top:6px;align-self:flex-start">+ Add Slice</button></div>`;
+  if (type === "moodTracker") h.innerHTML = `<div class="card-meta">Creates a Daily Mood Tracker with Great / Good / Low / Rough levels and a connected-dots SVG line chart.</div>`;
+  else if (type === "pie") h.innerHTML = `<div class="field-row"><label class="field-label">Chart Style</label><select id="bldPieMode" class="select-ctrl full"><option value="donut">Donut Ring</option><option value="pie">Solid Pie</option></select></div><div class="field-row"><label class="field-label">Slices</label><div id="bldSlices"><div class="slice-row"><input type="text" class="input-ctrl" value="Focus"><input type="number" class="input-ctrl" value="50" min="0">${delBtn("bld-del","data-bld-del")}</div><div class="slice-row" style="margin-top:6px"><input type="text" class="input-ctrl" value="Practice"><input type="number" class="input-ctrl" value="30" min="0">${delBtn("bld-del","data-bld-del")}</div></div><button type="button" id="bldAddSlice" class="btn btn-xs" style="margin-top:6px;align-self:flex-start">+ Add Slice</button></div>`;
   else if (type === "table") h.innerHTML = `<div class="field-grid"><div class="field-row"><label class="field-label" for="bldRows">Rows</label><input type="number" id="bldRows" class="input-ctrl full" value="4" min="1" max="15"></div><div class="field-row"><label class="field-label" for="bldCols">Columns</label><input type="number" id="bldCols" class="input-ctrl full" value="3" min="1" max="8"></div></div>`;
   else h.innerHTML = `<div class="field-row"><label class="field-label" for="bldTxt">${type === "checklist" ? "Initial Items (one per line)" : "Initial Notes"}</label><textarea id="bldTxt" class="modal-textarea" placeholder="${type === "checklist" ? "Task 1\nTask 2" : "Write notes..."}"></textarea></div>`;
 }
@@ -446,14 +590,18 @@ function openModal() {
   const present = new Set(state.layout.map((c) => c.id)), missing = DEFAULT_LAYOUT.filter((d) => !present.has(d.id)), box = $("restoreBuiltinsBox");
   box.hidden = !missing.length;
   box.innerHTML = missing.length ? `<div class="field-label">Restore Deleted Built-in Cards</div><div class="restore-pills">${missing.map((d) => `<button type="button" class="btn btn-xs" data-restore-id="${esc(d.id)}">+ ${esc(d.title)}</button>`).join("")}</div>` : "";
-  $("customCardTitle").value = ""; $("customCardType").value = "pie"; $("customCardSpan").value = "6";
-  renderBuilderFields("pie"); $("cardModal").hidden = false; $("customCardTitle").focus();
+  $("customCardTitle").value = ""; $("customCardType").value = "moodTracker"; $("customCardSpan").value = "12";
+  renderBuilderFields("moodTracker"); $("cardModal").hidden = false; $("customCardTitle").focus();
 }
 
 function createCustomCard() {
-  const type = $("customCardType").value, span = +$("customCardSpan").value || 6, title = $("customCardTitle").value.trim() || { pie:"Custom Chart", table:"Custom Table", checklist:"Custom Checklist", notes:"Quick Notes" }[type];
+  const type = $("customCardType").value, spanVal = +$("customCardSpan").value || 6;
+  const w = ({ 4:6, 6:12, 8:16, 12:24 }[spanVal]) || 12;
+  const h = type === "moodTracker" ? 7 : 8;
+  const title = $("customCardTitle").value.trim() || { moodTracker:"Daily Mood Tracker", pie:"Custom Chart", table:"Custom Table", checklist:"Custom Checklist", notes:"Quick Notes" }[type];
   let data = {};
-  if (type === "pie") {
+  if (type === "moodTracker") data = { moods:{} };
+  else if (type === "pie") {
     const sl = [...$("bldSlices").querySelectorAll(".slice-row")].map((r) => { const [l,v] = r.querySelectorAll("input"); return { id:uid(), label:l.value.trim() || "Slice", value:Math.max(0, Number(v.value) || 0) }; });
     data = { mode:$("bldPieMode").value, slices:sl.length ? sl : [{ id:uid(), label:"Item", value:100 }] };
   } else if (type === "table") {
@@ -461,43 +609,96 @@ function createCustomCard() {
     data = { headers:Array.from({ length:cc }, (_, i) => `Column ${i + 1}`), rows:Array.from({ length:rc }, () => Array(cc).fill("")) };
   } else if (type === "checklist") data = { items:$("bldTxt").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((text) => ({ id:uid(), text, done:false })) };
   else data = { text:$("bldTxt").value };
-  state.layout.push({ id:uid(), type, title, span, height:null, color:"", custom:true, data });
+  const maxY = state.layout.reduce((mx, c) => Math.max(mx, c.y + c.h), 0);
+  state.layout.push({ id:uid(), type, title, x:0, y:maxY, w, h, manuallySized:false, color:"", custom:true, data });
   touch(null); $("cardModal").hidden = true; renderGrid();
 }
 
+// --- 2D Freehand Drag & Multi-Directional Resize ---
 function initGridDnD() {
-  const grid = $("dashboardGrid"); let drag = null, resz = null;
+  const grid = $("dashboardGrid");
+  let op = null, preview = null;
+
+  function showPreview(x, y, w, h, label) {
+    if (!preview) {
+      preview = document.createElement("div");
+      preview.className = "drop-preview";
+      preview.innerHTML = `<span class="drop-badge tabular"></span>`;
+      grid.appendChild(preview);
+    }
+    const cw = (grid.clientWidth - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS;
+    const left = x * (cw + GRID_GAP), top = y * (ROW_H + GRID_GAP);
+    const width = w * cw + (w - 1) * GRID_GAP, height = h * ROW_H + (h - 1) * GRID_GAP;
+    preview.style.left = `${left.toFixed(1)}px`;
+    preview.style.top = `${top.toFixed(1)}px`;
+    preview.style.width = `${width.toFixed(1)}px`;
+    preview.style.height = `${height.toFixed(1)}px`;
+    preview.firstChild.textContent = label;
+  }
+  function clearPreview() { if (preview) { preview.remove(); preview = null; } }
+
   grid.addEventListener("pointerdown", (e) => {
-    const h = e.target.closest("[data-drag-handle]");
-    if (h) { e.preventDefault(); closeAllMenus(); const id = h.getAttribute("data-drag-handle"), src = grid.querySelector(`[data-card-id="${CSS.escape(id)}"]`); if (src) { drag = { id, src, tgt:null }; src.classList.add("is-dragging"); } return; }
-    const ce = e.target.closest(".widget-card"); if (ce) resz = { id:ce.getAttribute("data-card-id"), el:ce, h:ce.style.height };
+    if (window.innerWidth <= 768) return;
+    const rz = e.target.closest("[data-rz]");
+    if (rz) {
+      e.preventDefault(); closeAllMenus();
+      const id = rz.dataset.card, card = state.layout.find((c) => c.id === id), el = grid.querySelector(`[data-card-id="${CSS.escape(id)}"]`);
+      if (!card || !el) return;
+      const gRect = grid.getBoundingClientRect(), cw = (gRect.width - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS;
+      op = { mode:"resize", dir:rz.dataset.rz, id, card, el, startX:e.clientX, startY:e.clientY, origW:card.w, origH:card.h, newW:card.w, newH:card.h, colStep:cw + GRID_GAP, rowStep:ROW_H + GRID_GAP };
+      el.classList.add("is-resizing");
+      showPreview(card.x, card.y, card.w, card.h, `${card.w}×${card.h}`);
+      return;
+    }
+    const head = e.target.closest(".card-head");
+    if (head && !e.target.closest("button,input")) {
+      e.preventDefault(); closeAllMenus();
+      const el = head.closest(".widget-card"), id = el?.dataset.cardId, card = state.layout.find((c) => c.id === id);
+      if (!card || !el) return;
+      const gRect = grid.getBoundingClientRect(), cRect = el.getBoundingClientRect(), cw = (gRect.width - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS;
+      op = { mode:"drag", id, card, el, grabDx:e.clientX - cRect.left, grabDy:e.clientY - cRect.top, gLeft:gRect.left, gTop:gRect.top, newX:card.x, newY:card.y, colStep:cw + GRID_GAP, rowStep:ROW_H + GRID_GAP };
+      el.classList.add("is-dragging");
+      showPreview(card.x, card.y, card.w, card.h, `Col ${card.x + 1}, Row ${card.y + 1}`);
+    }
   });
+
   window.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    const over = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList?.contains("widget-card")), oid = over?.getAttribute("data-card-id") || null;
-    if (drag.tgt && drag.tgt !== oid) grid.querySelector(`[data-card-id="${CSS.escape(drag.tgt)}"]`)?.classList.remove("is-drop-target");
-    drag.tgt = oid && oid !== drag.id ? oid : null;
-    if (drag.tgt) over.classList.add("is-drop-target");
+    if (!op) return;
+    if (op.mode === "drag") {
+      const relX = e.clientX - op.gLeft - op.grabDx, relY = e.clientY - op.gTop - op.grabDy;
+      op.newX = Math.max(0, Math.min(GRID_COLS - op.card.w, Math.round(relX / op.colStep)));
+      op.newY = Math.max(0, Math.round(relY / op.rowStep));
+      showPreview(op.newX, op.newY, op.card.w, op.card.h, `Col ${op.newX + 1}, Row ${op.newY + 1}`);
+    } else {
+      const dx = e.clientX - op.startX, dy = e.clientY - op.startY;
+      op.newW = (op.dir === "r" || op.dir === "br") ? Math.max(4, Math.min(GRID_COLS - op.card.x, op.origW + Math.round(dx / op.colStep))) : op.origW;
+      op.newH = (op.dir === "b" || op.dir === "br") ? Math.max(4, Math.min(40, op.origH + Math.round(dy / op.rowStep))) : op.origH;
+      showPreview(op.card.x, op.card.y, op.newW, op.newH, `${op.newW}×${op.newH}`);
+    }
   });
-  const end = () => {
-    if (drag) {
-      drag.src.classList.remove("is-dragging");
-      if (drag.tgt) {
-        grid.querySelector(`[data-card-id="${CSS.escape(drag.tgt)}"]`)?.classList.remove("is-drop-target");
-        const f = state.layout.findIndex((c) => c.id === drag.id), t = state.layout.findIndex((c) => c.id === drag.tgt);
-        if (f !== -1 && t !== -1 && f !== t) { const [mv] = state.layout.splice(f, 1); state.layout.splice(t, 0, mv); touch(null); renderGrid(); }
+
+  const endOp = () => {
+    if (!op) return;
+    clearPreview();
+    op.el.classList.remove("is-dragging", "is-resizing");
+    if (op.mode === "drag") {
+      if (op.newX !== op.card.x || op.newY !== op.card.y) {
+        op.card.x = op.newX; op.card.y = op.newY;
+        resolveCollisions(op.card.id, state.layout);
+        touch(null); renderGrid();
       }
-      drag = null;
-    }
-    if (resz) {
-      const { id, el, h } = resz; resz = null;
-      if (el.isConnected && el.style.height && el.style.height !== h) {
-        const card = state.layout.find((c) => c.id === id), nh = parseInt(el.style.height, 10);
-        if (card && Number.isFinite(nh) && nh >= 150) { card.height = nh; touch(null); }
+    } else {
+      if (op.newW !== op.origW || op.newH !== op.origH) {
+        op.card.w = op.newW; op.card.h = op.newH; op.card.manuallySized = true;
+        if (op.newW !== op.origW) applySmartHorizontalResize(op.card, op.origW, state.layout);
+        resolveCollisions(op.card.id, state.layout);
+        touch(null); renderGrid();
       }
     }
+    op = null;
   };
-  window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
+  window.addEventListener("pointerup", endOp);
+  window.addEventListener("pointercancel", endOp);
 }
 
 function bindEvents() {
@@ -538,7 +739,12 @@ function bindEvents() {
       if (act === "theme") { $("themeDrawer").hidden = false; renderThemeDrawer(); }
       else if (act === "export") { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); }
       else if (act === "import") $("importFile").click();
-      else if (act === "reset") { state.layout = [...DEFAULT_LAYOUT.map((c) => ({ ...c })), ...state.layout.filter((c) => c.custom).map((c) => ({ ...c, height:null }))]; touch(null); renderGrid(); }
+      else if (act === "reset") {
+        let nextY = DEFAULT_LAYOUT.reduce((mx, d) => Math.max(mx, d.y + d.h), 0);
+        const customs = state.layout.filter((c) => c.custom).map((c) => { const out = { ...c, x:0, y:nextY, w:Math.min(GRID_COLS, c.w || 12), h:c.h || 7, manuallySized:false }; nextY += out.h; return out; });
+        state.layout = [...DEFAULT_LAYOUT.map((c) => ({ ...c })), ...customs];
+        touch(null); renderGrid();
+      }
     } else if (tplBtn) {
       const tpl = TEMPLATES[tplBtn.dataset.tpl]; closeAllMenus(); if (!tpl) return;
       const m = getMonth();
@@ -583,7 +789,15 @@ function bindEvents() {
   $("cardModal").addEventListener("click", (e) => { if (e.target.id === "cardModal") $("cardModal").hidden = true; });
   $("createCardBtn").addEventListener("click", createCustomCard);
   $("customCardType").addEventListener("change", (e) => renderBuilderFields(e.target.value));
-  $("restoreBuiltinsBox").addEventListener("click", (e) => { const def = DEFAULT_LAYOUT.find((d) => d.id === e.target.getAttribute("data-restore-id")); if (def) { state.layout.push({ ...def }); touch(null); $("cardModal").hidden = true; renderGrid(); } });
+  $("restoreBuiltinsBox").addEventListener("click", (e) => {
+    const def = DEFAULT_LAYOUT.find((d) => d.id === e.target.getAttribute("data-restore-id"));
+    if (def) {
+      const maxY = state.layout.reduce((mx, c) => Math.max(mx, c.y + c.h), 0);
+      const restored = { ...def };
+      if (state.layout.some((c) => overlaps(restored, c))) restored.y = maxY;
+      state.layout.push(restored); touch(null); $("cardModal").hidden = true; renderGrid();
+    }
+  });
   $("builderFields").addEventListener("click", (e) => {
     if (e.target.id === "bldAddSlice") { const div = document.createElement("div"); div.className = "slice-row"; div.style.marginTop = "6px"; div.innerHTML = `<input type="text" class="input-ctrl" placeholder="Label"><input type="number" class="input-ctrl" value="10" min="0">${delBtn("bld-del","data-bld-del")}`; $("bldSlices").appendChild(div); }
     else if (e.target.hasAttribute("data-bld-del") && $("bldSlices").querySelectorAll(".slice-row").length > 1) e.target.closest(".slice-row").remove();
@@ -599,13 +813,23 @@ function bindEvents() {
     if (act === "rename") {
       closeAllMenus(); editingTitleId = cid; renderGrid();
     } else if (act === "span") {
-      card.span = +btn.dataset.span; touch(null); closeAllMenus(); renderGrid();
+      const oldW = card.w, newW = +btn.dataset.span;
+      card.w = Math.min(newW, GRID_COLS);
+      if (card.x + card.w > GRID_COLS) card.x = GRID_COLS - card.w;
+      card.manuallySized = true;
+      applySmartHorizontalResize(card, oldW, state.layout);
+      resolveCollisions(card.id, state.layout);
+      touch(null); closeAllMenus(); renderGrid();
+    } else if (act === "autofit") {
+      card.manuallySized = false; touch(null); closeAllMenus(); renderGrid();
     } else if (act === "color") {
       card.color = btn.dataset.color; touch(null); closeAllMenus(); renderGrid();
     } else if (act === "duplicate") {
       const clone = JSON.parse(JSON.stringify(card));
-      clone.id = uid(); clone.title = `${card.title} (Copy)`;
-      state.layout.splice(idx + 1, 0, clone); touch(null); closeAllMenus(); renderGrid();
+      clone.id = uid(); clone.title = `${card.title} (Copy)`; clone.y = card.y + card.h;
+      state.layout.splice(idx + 1, 0, clone);
+      resolveCollisions(clone.id, state.layout);
+      touch(null); closeAllMenus(); renderGrid();
     } else if (act === "delete") {
       const snap = state.layout.map((x) => ({ ...x })), rem = state.layout.splice(idx, 1)[0];
       closeAllMenus(); touch(null); renderGrid(); showUndo(`Removed "${rem.title}"`, snap);
@@ -625,7 +849,14 @@ function bindEvents() {
     const el = e.target.closest("[data-action]"); if (!el) return;
     const act = el.getAttribute("data-action"), id = el.getAttribute("data-id"), cid = el.getAttribute("data-card"), m = getMonth();
     if (act === "card-menu") { e.stopPropagation(); openCardMenu(cid, el); }
-    else if (act === "toggle-day") {
+    else if (act === "toggle-mood") {
+      const card = state.layout.find((x) => x.id === cid), day = String(el.getAttribute("data-day")), lvl = +el.getAttribute("data-level");
+      if (!card) return;
+      const map = getMoodMap(card);
+      if (+map[day] === lvl) delete map[day]; else map[day] = lvl;
+      touch(card.id === "moodTracker" ? m : null);
+      if (card.id === "moodTracker") refreshByType("moodTracker"); else refreshCardBody(cid);
+    } else if (act === "toggle-day") {
       const d = +el.getAttribute("data-day"), arr = Array.isArray(m.checks[id]) ? m.checks[id] : (m.checks[id] = []), i = arr.indexOf(d), on = i === -1;
       if (on) arr.push(d); else arr.splice(i, 1);
       const b = el.querySelector(".chk-btn"); if (b) { b.classList.toggle("checked", on); b.setAttribute("aria-pressed", String(on)); }
