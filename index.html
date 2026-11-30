@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GridPulse — Habit &amp; Study Matrix Tracker</title>
+  <meta name="description" content="Ultra-lightweight cross-device Habit and Study Matrix Tracker with instant local state and Firestore sync.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%23FFFFFF' stroke='%23DCDFE4'/%3E%3Crect x='3' y='3' width='8' height='8' rx='1.5' fill='%235B7DB1'/%3E%3Crect x='13' y='3' width='8' height='8' rx='1.5' fill='%23A86B86'/%3E%3Crect x='3' y='13' width='8' height='8' rx='1.5' fill='%235F947E'/%3E%3Crect x='13' y='13' width='8' height='8' rx='1.5' fill='%23B08562'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. Top Bar -->
+    <header class="topbar card">
+      <div class="topbar-left">
+        <div class="brand">
+          <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="22" rx="3" fill="#FFFFFF" stroke="#DCDFE4" stroke-width="1.5"/>
+            <rect x="4" y="4" width="7" height="7" rx="1.5" fill="#5B7DB1"/>
+            <rect x="13" y="4" width="7" height="7" rx="1.5" fill="#A86B86"/>
+            <rect x="4" y="13" width="7" height="7" rx="1.5" fill="#5F947E"/>
+            <rect x="13" y="13" width="7" height="7" rx="1.5" fill="#B08562"/>
+          </svg>
+          <div>
+            <h1 class="brand-title">GridPulse</h1>
+            <span class="brand-sub">Habit &amp; Study Matrix</span>
+          </div>
+        </div>
+
+        <div class="month-nav" role="group" aria-label="Month and year selector">
+          <button type="button" id="prevMonthBtn" class="btn btn-icon" title="Previous month" aria-label="Previous month">&lsaquo;</button>
+          <select id="monthSelect" class="select-ctrl" aria-label="Month"></select>
+          <select id="yearSelect" class="select-ctrl" aria-label="Year"></select>
+          <button type="button" id="nextMonthBtn" class="btn btn-icon" title="Next month" aria-label="Next month">&rsaquo;</button>
+          <button type="button" id="todayBtn" class="btn btn-ghost">Today</button>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="monthly-summary" id="monthlySummary">
+          <div class="summary-row">
+            <span class="summary-label">Monthly Progress</span>
+            <span class="summary-value tabular" id="summaryText">0 / 0 (0.0%)</span>
+          </div>
+          <div class="summary-track" aria-hidden="true">
+            <div class="summary-fill" id="summaryFill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="backup-group">
+          <button type="button" id="exportBtn" class="btn btn-ghost" title="Export all data as JSON">Export JSON</button>
+          <button type="button" id="importBtn" class="btn btn-ghost" title="Import JSON backup">Import JSON</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+
+        <div class="auth-group">
+          <span class="sync-pill" id="syncStatus" data-state="local" title="Sync status">
+            <span class="sync-dot"></span>
+            <span id="syncText">Local Only</span>
+          </span>
+          <span class="user-badge" id="userBadge" hidden></span>
+          <button type="button" id="authBtn" class="btn btn-primary">Sign in with Google</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. Top Analytics Row -->
+    <section class="analytics-row" aria-label="Analytics overview">
+      <div class="card chart-card">
+        <div class="card-head">
+          <h2 class="card-title">Daily Completion</h2>
+          <span class="card-meta tabular" id="chartMeta">Days 1&ndash;31</span>
+        </div>
+        <div class="chart-scroll">
+          <div id="dailyBarChart" class="bar-chart-host"></div>
+        </div>
+      </div>
+
+      <div class="card donuts-card">
+        <div class="card-head">
+          <h2 class="card-title">Weekly Progress</h2>
+          <span class="card-meta">Weeks 1&ndash;5</span>
+        </div>
+        <div id="weeklyDonuts" class="donuts-grid"></div>
+      </div>
+    </section>
+
+    <!-- 3. Main Daily Habit Matrix -->
+    <section class="card matrix-card" aria-label="Daily Habit Matrix">
+      <div class="card-head">
+        <div class="head-left">
+          <h2 class="card-title">Daily Habit Matrix</h2>
+          <span class="card-meta" id="matrixSubtitle">Click any habit name to edit</span>
+        </div>
+        <div class="add-inline">
+          <input type="text" id="newHabitInput" class="input-ctrl" placeholder="Add new daily habit..." maxlength="60" aria-label="New daily habit name">
+          <button type="button" id="addHabitBtn" class="btn btn-secondary">+ Add Habit</button>
+        </div>
+      </div>
+      <div class="matrix-scroll" id="matrixScroll">
+        <table class="matrix-table" id="matrixTable"></table>
+      </div>
+    </section>
+
+    <!-- 4. Bottom Two-Column Section -->
+    <section class="bottom-grid">
+      <!-- Left: Weekly & Monthly Habits Cards -->
+      <div class="bottom-col">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Weekly Habits</h2>
+            <div class="add-inline compact">
+              <input type="text" id="newWeeklyInput" class="input-ctrl" placeholder="Add weekly habit..." maxlength="60" aria-label="New weekly habit">
+              <button type="button" id="addWeeklyBtn" class="btn btn-secondary">+ Add</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="sheet-table" id="weeklyHabitsTable"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Monthly Habits</h2>
+            <div class="add-inline compact">
+              <input type="text" id="newMonthlyInput" class="input-ctrl" placeholder="Add monthly habit..." maxlength="60" aria-label="New monthly habit">
+              <button type="button" id="addMonthlyBtn" class="btn btn-secondary">+ Add</button>
+            </div>
+          </div>
+          <div class="monthly-habits-body">
+            <div class="monthly-list-wrap">
+              <table class="sheet-table" id="monthlyHabitsTable"></table>
+            </div>
+            <div class="monthly-donut-panel" id="monthlyDonutPanel"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Top 10 Habits Leaderboard & Daily Progress Table -->
+      <div class="bottom-col">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Top 10 Habits</h2>
+            <span class="card-meta">Ranked by completion %</span>
+          </div>
+          <div class="table-wrap">
+            <table class="sheet-table" id="leaderboardTable"></table>
+          </div>
+          <div class="card-foot" id="leaderboardFoot">Over 100% on 0 habits &mdash; keep going!</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Daily Progress Breakdown</h2>
+            <span class="card-meta">Editable monthly goal (days)</span>
+          </div>
+          <div class="table-wrap">
+            <table class="sheet-table" id="progressTable"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
