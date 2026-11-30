@@ -2,9 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>GridPulse — Habit &amp; Study Matrix Tracker</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%23FFF' stroke='%23CBD5E1'/%3E%3Crect x='3' y='3' width='8' height='8' rx='1.5' fill='%233B5998'/%3E%3Crect x='13' y='3' width='8' height='8' rx='1.5' fill='%238E4A67'/%3E%3Crect x='3' y='13' width='8' height='8' rx='1.5' fill='%233D7A63'/%3E%3Crect x='13' y='13' width='8' height='8' rx='1.5' fill='%238C6239'/%3E%3C/svg%3E">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="theme-color" content="#F8FAFC">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -79,6 +85,7 @@
       <div class="pop-wrap more-wrap">
         <button type="button" id="moreBtn" class="btn btn-icon" aria-haspopup="menu" aria-expanded="false" title="More options">&#8942;</button>
         <div id="moreMenu" class="menu-pop more-pop" hidden role="menu">
+          <button type="button" id="installAppBtn" class="menu-item" data-more="install" hidden>&#128242; Install App</button>
           <button type="button" class="menu-item" data-more="theme">&#127912; Theme &amp; Style</button>
           <div class="menu-sub">
             <div class="menu-sub-lbl">&#128203; Load Template</div>

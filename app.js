@@ -84,6 +84,7 @@ function applyPrefs() {
   const same = prefs.bg === pr.bg && prefs.card === pr.card;
   [["--bg",prefs.bg],["--card",prefs.card],["--head-bg",same?pr.head:mixHex(prefs.card,prefs.ink,0.94)],["--border",prefs.border],["--border-soft",same?pr.bds:mixHex(prefs.card,prefs.border,0.5)],["--ink",prefs.ink],["--charcoal",mixHex(prefs.ink,prefs.card,0.74)],["--accent",prefs.accent],["--wk-ink",dark?"#F8FAFC":"#0F172A"],["--font",(FONTS[prefs.font]||FONTS.system)[1]],["--font-sz",`${prefs.fontSize}px`],["--chk-sz",chk],["--cell-h",ch],["--cell-pad",pad],["--rad",rad],["--card-bd",bd],["--card-sh",sh]].forEach(([k,v]) => s.setProperty(k,v));
   prefs.weeks.forEach((c, i) => { s.setProperty(`--w${i+1}-fill`, c); s.setProperty(`--w${i+1}-head`, c.toLowerCase()===pr.w[i].toLowerCase() ? pr.h[i] : mixHex(c, prefs.card, dark?0.5:0.45)); });
+  const tm = document.querySelector('meta[name="theme-color"]'); if (tm) tm.setAttribute("content", prefs.bg);
 }
 
 // --- Dashboard State ---
@@ -795,7 +796,8 @@ function bindEvents() {
     const mBtn = e.target.closest("[data-more]"), tplBtn = e.target.closest("[data-tpl]");
     if (mBtn) {
       const act = mBtn.dataset.more; closeAllMenus();
-      if (act === "theme") { $("themeDrawer").hidden = false; renderThemeDrawer(); }
+      if (act === "install") { if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.finally(() => { deferredInstall = null; $("installAppBtn").hidden = true; }); } }
+      else if (act === "theme") { $("themeDrawer").hidden = false; renderThemeDrawer(); }
       else if (act === "export") { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); }
       else if (act === "import") $("importFile").click();
       else if (act === "reset") {
@@ -1010,4 +1012,26 @@ function bindEvents() {
   window.matchMedia("(max-width: 768px)").addEventListener("change", () => renderAll());
 }
 
-applyPrefs(); renderAll(); bindEvents(); initGridDnD(); initFirebase();
+// --- PWA Registration & One-Click Install ---
+let deferredInstall = null;
+function initPWA() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: window-controls-overlay)").matches ||
+    window.navigator.standalone === true;
+  if (isStandalone) $("installAppBtn").hidden = true;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    if (!isStandalone) $("installAppBtn").hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    $("installAppBtn").hidden = true;
+  });
+}
+
+applyPrefs(); renderAll(); bindEvents(); initGridDnD(); initFirebase(); initPWA();
