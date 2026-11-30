@@ -1,14 +1,13 @@
 # GridPulse
 
-Ultra-lightweight cross-device Habit & Study Matrix Tracker built with pure Vanilla HTML5, CSS3, and Vanilla JavaScript (zero build steps, zero `node_modules`), backed by Firebase Authentication (Google Sign-In) and Cloud Firestore.
+Ultra-lightweight cross-device Habit & Study Matrix Tracker built with pure Vanilla HTML5, CSS3, and Vanilla JavaScript (zero build steps, zero `node_modules`), backed by Firebase Authentication (Google Sign-In) and Cloud Firestore (`/users/{uid}/dashboard/state`).
 
-## Files
+## Features
 
-- `index.html` — Semantic spreadsheet dashboard layout
-- `style.css` — Flat Google Sheets pastel aesthetic with zero animations and mobile sticky columns
-- `app.js` — 0ms optimistic state, inline SVG bar/donut charts, JSON backup, and debounced Firestore sync
-- `firestore.rules` — Strict per-user security rules (`users/{userId}/**`)
-- `firebase.json` / `.firebaserc` — Firebase project configuration (`gridpulse-study`)
+- **Zero-Autofill Multi-User Ready:** Starts with 8 blank Daily Matrix rows and 4 blank Weekly/Monthly slots, plus an optional **Load Template** selector (*Blank*, *Student Exam Prep*, *Fitness & Routine*, *Productivity*).
+- **Modular 12-Column Dashboard:** Drag-and-drop any card via its `⋮⋮` handle (mouse & touch), resize card widths (`S` / `M` / `L` / `Full`), resize card heights vertically, or **Reset Layout**.
+- **Custom Card Builder (`+ Add Card`):** Add custom **Pie / Donut Chart**, **Spreadsheet Table**, **Checklist**, or **Quick Notes** cards synced across devices.
+- **0ms Optimistic UI + Cloud Sync:** Instant local state in `localStorage` with debounced Firestore sync and JSON Export/Import backup.
 
 ## Deploy on Vercel
 
