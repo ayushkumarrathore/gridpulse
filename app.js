@@ -7,6 +7,7 @@ const FIREBASE_CONFIG = {
   appId: "1:472132811355:web:23f647d9bd0f3552fd1d7e"
 };
 const STATE_KEY = "gridpulse_v2", PREFS_KEY = "gridpulse_prefs_v1";
+const SNAPS_KEY = "gridpulse_auto_snapshots", CTPL_KEY = "gridpulse_custom_templates";
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DAYS = ["S","M","T","W","T","F","S"];
 const GRID_COLS = 24, ROW_H = 40, GRID_GAP = 12;
@@ -550,8 +551,43 @@ function renderThemeDrawer() {
     <div class="cust-sec" style="border:none"><div class="cust-sec-title">Card Design Style</div>${seg([["sharp","Sharp Sheet"],["rounded","Soft Rounded"],["borderless","Borderless"]],"data-pref-style",prefs.cardStyle)}</div>`;
 }
 
+// --- Snapshots & Custom User Templates ---
+let snapshots = (() => {
+  try {
+    const p = JSON.parse(localStorage.getItem(SNAPS_KEY));
+    if (p && Array.isArray(p.list)) return { list:p.list.slice(0, 5), updatedAt:Number(p.updatedAt) || 0 };
+  } catch (_) {}
+  return { list:[], updatedAt:0 };
+})();
+let customTemplates = (() => {
+  try {
+    const p = JSON.parse(localStorage.getItem(CTPL_KEY));
+    if (p && Array.isArray(p.list)) return { list:p.list, updatedAt:Number(p.updatedAt) || 0 };
+  } catch (_) {}
+  return { list:[], updatedAt:0 };
+})();
+const saveSnapsLocal = () => { try { localStorage.setItem(SNAPS_KEY, JSON.stringify(snapshots)); } catch (_) {} };
+const saveCtplLocal = () => { try { localStorage.setItem(CTPL_KEY, JSON.stringify(customTemplates)); } catch (_) {} };
+
+function renderTemplateMenus() {
+  const host = $("customTplList");
+  if (host) {
+    host.innerHTML = customTemplates.list.map((t) =>
+      `<div class="custom-tpl-row"><button type="button" class="btn btn-xs custom-tpl-btn" data-custom-tpl="${esc(t.id)}">&#11088; ${esc(t.name)}</button><button type="button" class="del-btn" data-del-custom-tpl="${esc(t.id)}" title="Delete template">&times;</button></div>`
+    ).join("");
+  }
+  const rBtn = $("restoreSnapBtn");
+  if (rBtn) {
+    const latest = snapshots.list[0];
+    rBtn.disabled = !latest;
+    rBtn.textContent = latest
+      ? `↺ Restore Snapshot (${new Date(latest.createdAt).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })})`
+      : "↺ Restore Previous Snapshot";
+  }
+}
+
 // --- Firebase Sync ---
-const fb = { ready:false, auth:null, db:null, user:null, unsubS:null, unsubP:null, fs:null, am:null };
+const fb = { ready:false, auth:null, db:null, user:null, unsubS:null, unsubP:null, unsubSn:null, unsubCt:null, fs:null, am:null };
 let syncT = null, prefT = null, remoteLock = false;
 function setSync(st, txt) {
   $("syncDot").setAttribute("data-state", st);
@@ -571,8 +607,16 @@ function schedulePrefSync() {
   clearTimeout(prefT);
   prefT = setTimeout(async () => { try { await fb.fs.setDoc(fb.fs.doc(fb.db, "users", fb.user.uid, "dashboard", "preferences"), prefs); } catch (_) {} }, 400);
 }
+function syncSnapshotsCloud() {
+  if (!fb.ready || !fb.user || remoteLock) return;
+  fb.fs.setDoc(fb.fs.doc(fb.db, "users", fb.user.uid, "dashboard", "snapshots"), snapshots).catch(() => {});
+}
+function syncCtplCloud() {
+  if (!fb.ready || !fb.user || remoteLock) return;
+  fb.fs.setDoc(fb.fs.doc(fb.db, "users", fb.user.uid, "dashboard", "customTemplates"), customTemplates).catch(() => {});
+}
 function subscribeCloud() {
-  fb.unsubS?.(); fb.unsubP?.(); if (!fb.ready || !fb.user) return;
+  fb.unsubS?.(); fb.unsubP?.(); fb.unsubSn?.(); fb.unsubCt?.(); if (!fb.ready || !fb.user) return;
   const u = fb.user.uid;
   fb.unsubS = fb.fs.onSnapshot(fb.fs.doc(fb.db, "users", u, "dashboard", "state"), (snap) => {
     if (!snap.exists()) { if (state.touched) scheduleSync(); else setSync("synced", "Synced to Cloud"); return; }
@@ -584,6 +628,20 @@ function subscribeCloud() {
     if (!snap.exists()) { if (prefs.updatedAt) schedulePrefSync(); return; }
     const cp = normPrefs(snap.data());
     if (!prefs.updatedAt || cp.updatedAt > prefs.updatedAt) { remoteLock = true; prefs = cp; savePrefsLocal(); applyPrefs(); renderAll(); if (!$("themeDrawer").hidden) renderThemeDrawer(); remoteLock = false; }
+  });
+  fb.unsubSn = fb.fs.onSnapshot(fb.fs.doc(fb.db, "users", u, "dashboard", "snapshots"), (snap) => {
+    if (!snap.exists()) { if (snapshots.list.length) syncSnapshotsCloud(); return; }
+    const cs = snap.data();
+    if (Array.isArray(cs?.list) && (Number(cs.updatedAt) || 0) > snapshots.updatedAt) {
+      remoteLock = true; snapshots = { list:cs.list.slice(0, 5), updatedAt:Number(cs.updatedAt) || 0 }; saveSnapsLocal(); renderTemplateMenus(); remoteLock = false;
+    }
+  });
+  fb.unsubCt = fb.fs.onSnapshot(fb.fs.doc(fb.db, "users", u, "dashboard", "customTemplates"), (snap) => {
+    if (!snap.exists()) { if (customTemplates.list.length) syncCtplCloud(); return; }
+    const ct = snap.data();
+    if (Array.isArray(ct?.list) && (Number(ct.updatedAt) || 0) > customTemplates.updatedAt) {
+      remoteLock = true; customTemplates = { list:ct.list, updatedAt:Number(ct.updatedAt) || 0 }; saveCtplLocal(); renderTemplateMenus(); remoteLock = false;
+    }
   });
 }
 async function initFirebase() {
@@ -599,7 +657,7 @@ async function initFirebase() {
         else { ini.textContent = (user.email || user.displayName || "U")[0].toUpperCase(); ini.hidden = false; av.hidden = true; }
         $("signInBtn").hidden = true; wrap.hidden = false; setSync("syncing", "Connecting..."); subscribeCloud();
       } else {
-        fb.unsubS?.(); fb.unsubP?.(); closeAllMenus();
+        fb.unsubS?.(); fb.unsubP?.(); fb.unsubSn?.(); fb.unsubCt?.(); closeAllMenus();
         wrap.hidden = true; $("signInBtn").hidden = false; setSync("local", "Local Only");
       }
     });
@@ -610,8 +668,36 @@ const touch = (m) => { const now = Date.now(); if (m) { m.updatedAt = now; m.tou
 const touchPrefs = () => { prefs.updatedAt = Date.now(); savePrefsLocal(); applyPrefs(); schedulePrefSync(); };
 const switchMonth = (k) => { state.currentKey = k; mobileWeek = defaultMobWeek(k); getMonth(k); saveLocal(); renderAll(); };
 
-let undoSnap = null, toastT = null;
-const showUndo = (msg, snap) => { undoSnap = snap; $("toastMsg").textContent = msg; $("undoToast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $("undoToast").hidden = true; undoSnap = null; }, 6000); };
+let undoEntry = null, toastT = null;
+function showUndo(msg, snap, isFull = false) {
+  undoEntry = { isFull, data:snap };
+  $("toastMsg").textContent = msg;
+  $("undoBtn").hidden = !snap;
+  $("undoToast").hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { $("undoToast").hidden = true; undoEntry = null; }, 10000);
+}
+function recordAutoSnapshot(reason) {
+  const entry = {
+    id:uid(), createdAt:Date.now(), reason,
+    state:JSON.parse(JSON.stringify(state)),
+    prefs:JSON.parse(JSON.stringify(prefs))
+  };
+  snapshots.list = [entry, ...snapshots.list].slice(0, 5);
+  snapshots.updatedAt = entry.createdAt;
+  saveSnapsLocal(); syncSnapshotsCloud(); renderTemplateMenus();
+  return entry;
+}
+function restoreFromSnapshot(snap, label = "Restored previous snapshot") {
+  if (!snap?.state) return;
+  const prev = { state:JSON.parse(JSON.stringify(state)), prefs:JSON.parse(JSON.stringify(prefs)) };
+  state = normalizeState({ ...snap.state, updatedAt:Date.now(), touched:true });
+  Object.values(state.months).forEach((m) => { m.touched = true; });
+  saveLocal();
+  if (snap.prefs) { prefs = normPrefs({ ...snap.prefs, updatedAt:Date.now() }); savePrefsLocal(); applyPrefs(); schedulePrefSync(); }
+  renderAll(); scheduleSync();
+  showUndo(label, prev, true);
+}
 
 function renderBuilderFields(type) {
   const h = $("builderFields");
@@ -779,6 +865,7 @@ function bindEvents() {
     e.stopPropagation();
     const open = $("moreMenu").hidden;
     closeAllMenus();
+    if (open) renderTemplateMenus();
     $("moreMenu").hidden = !open;
     $("moreBtn").setAttribute("aria-expanded", String(open));
   });
@@ -794,32 +881,100 @@ function bindEvents() {
   // More Options menu actions
   $("moreMenu").addEventListener("click", (e) => {
     const mBtn = e.target.closest("[data-more]"), tplBtn = e.target.closest("[data-tpl]");
+    const cTplBtn = e.target.closest("[data-custom-tpl]"), delCtplBtn = e.target.closest("[data-del-custom-tpl]");
+    const confirmMsg = "Loading this template will replace your current manually made dashboard. A backup snapshot will be saved automatically first. Continue?";
+    if (delCtplBtn) {
+      e.stopPropagation();
+      const tid = delCtplBtn.dataset.delCustomTpl;
+      customTemplates.list = customTemplates.list.filter((t) => t.id !== tid);
+      customTemplates.updatedAt = Date.now();
+      saveCtplLocal(); syncCtplCloud(); renderTemplateMenus();
+      return;
+    }
+    if (cTplBtn) {
+      const tpl = customTemplates.list.find((t) => t.id === cTplBtn.dataset.customTpl);
+      closeAllMenus();
+      if (!tpl || !confirm(confirmMsg)) return;
+      const snap = recordAutoSnapshot(`Before loading ${tpl.name}`);
+      const m = getMonth();
+      m.habits = (tpl.habits || []).map((h) => ({ id:uid(), name:String(h.name || ""), goal:clampGoal(h.goal) }));
+      m.checks = {};
+      m.weeklyHabits = (tpl.weeklyHabits || []).map((w) => ({ id:uid(), name:String(w.name || ""), weeks:[false,false,false,false,false] }));
+      m.monthlyHabits = (tpl.monthlyHabits || []).map((x) => ({ id:uid(), name:String(x.name || ""), done:false }));
+      if (Array.isArray(tpl.layout) && tpl.layout.length) {
+        state = normalizeState({ ...state, layout:JSON.parse(JSON.stringify(tpl.layout)), layoutVersion:2 });
+      }
+      if (tpl.prefs) {
+        prefs = normPrefs({ ...tpl.prefs, updatedAt:Date.now() });
+        savePrefsLocal(); applyPrefs(); schedulePrefSync();
+      }
+      touch(m); renderAll();
+      showUndo(`Loaded "${tpl.name}" — snapshot saved`, snap, true);
+      return;
+    }
     if (mBtn) {
       const act = mBtn.dataset.more; closeAllMenus();
       if (act === "install") { if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.finally(() => { deferredInstall = null; $("installAppBtn").hidden = true; }); } }
       else if (act === "theme") { $("themeDrawer").hidden = false; renderThemeDrawer(); }
-      else if (act === "export") { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); }
+      else if (act === "save-tpl") {
+        const name = prompt("Name your custom template:", "My Custom Setup");
+        if (!name || !name.trim()) return;
+        const m = getMonth();
+        const entry = {
+          id:uid(), name:name.trim(), createdAt:Date.now(),
+          habits:m.habits.map((h) => ({ name:h.name, goal:h.goal })),
+          weeklyHabits:m.weeklyHabits.map((w) => ({ name:w.name })),
+          monthlyHabits:m.monthlyHabits.map((x) => ({ name:x.name })),
+          layout:JSON.parse(JSON.stringify(state.layout)),
+          prefs:JSON.parse(JSON.stringify(prefs))
+        };
+        customTemplates.list.push(entry);
+        customTemplates.updatedAt = Date.now();
+        saveCtplLocal(); syncCtplCloud(); renderTemplateMenus();
+        showUndo(`Saved template "${entry.name}"`, null);
+      } else if (act === "restore-snap") {
+        const latest = snapshots.list[0];
+        if (!latest) return alert("No saved snapshots yet.");
+        if (!confirm(`Restore snapshot from ${new Date(latest.createdAt).toLocaleString()}?`)) return;
+        restoreFromSnapshot(latest, "Restored previous snapshot");
+      } else if (act === "export") { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs, customTemplates:customTemplates.list }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); }
       else if (act === "import") $("importFile").click();
       else if (act === "reset") {
+        if (!confirm("Resetting layout will replace your current card positions and sizes. A backup snapshot will be saved automatically first. Continue?")) return;
+        const snap = recordAutoSnapshot("Before Reset Layout");
         let nextY = DEFAULT_LAYOUT.reduce((mx, d) => Math.max(mx, d.y + d.h), 0);
         const customs = state.layout.filter((c) => c.custom).map((c) => { const out = { ...c, x:0, y:nextY, w:Math.min(GRID_COLS, c.w || 12), h:c.h || 7, manuallySized:false }; nextY += out.h; return out; });
         state.layout = [...DEFAULT_LAYOUT.map((c) => ({ ...c })), ...customs];
         touch(null); renderGrid();
+        showUndo("Layout reset — snapshot saved", snap, true);
       }
     } else if (tplBtn) {
       const tpl = TEMPLATES[tplBtn.dataset.tpl]; closeAllMenus(); if (!tpl) return;
+      if (!confirm(confirmMsg)) return;
+      const snap = recordAutoSnapshot(`Before loading ${tplBtn.dataset.tpl}`);
       const m = getMonth();
-      if (Object.values(m.checks).some((a) => a?.length) && !confirm("Replace current month's habits with this template?")) return;
       m.habits = tpl.d.map((name) => ({ id:uid(), name, goal:30 })); m.checks = {};
       m.weeklyHabits = tpl.w.map((name) => ({ id:uid(), name, weeks:[false,false,false,false,false] }));
       m.monthlyHabits = tpl.m.map((name) => ({ id:uid(), name, done:false }));
       touch(m); renderAll();
+      showUndo(`Loaded "${tplBtn.textContent.trim()}" — snapshot saved`, snap, true);
     }
   });
 
   $("importFile").addEventListener("change", (e) => {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return; const r = new FileReader();
-    r.onload = () => { try { const p = JSON.parse(String(r.result || "")), rs = p.state || p; if (!rs?.months) return alert("Invalid backup."); state = normalizeState({ ...rs, updatedAt:Date.now(), touched:true }); Object.values(state.months).forEach((m) => { m.touched = true; }); if (p.prefs) { prefs = normPrefs({ ...p.prefs, updatedAt:Date.now() }); savePrefsLocal(); applyPrefs(); schedulePrefSync(); } saveLocal(); renderAll(); scheduleSync(); } catch (_) { alert("Invalid JSON."); } };
+    r.onload = () => {
+      try {
+        const p = JSON.parse(String(r.result || "")), rs = p.state || p; if (!rs?.months) return alert("Invalid backup.");
+        if (!confirm("Importing this backup will replace your current manually made dashboard. A backup snapshot will be saved automatically first. Continue?")) return;
+        const snap = recordAutoSnapshot("Before Import JSON");
+        state = normalizeState({ ...rs, updatedAt:Date.now(), touched:true }); Object.values(state.months).forEach((m) => { m.touched = true; });
+        if (p.prefs) { prefs = normPrefs({ ...p.prefs, updatedAt:Date.now() }); savePrefsLocal(); applyPrefs(); schedulePrefSync(); }
+        if (Array.isArray(p.customTemplates)) { customTemplates = { list:p.customTemplates, updatedAt:Date.now() }; saveCtplLocal(); syncCtplCloud(); renderTemplateMenus(); }
+        saveLocal(); renderAll(); scheduleSync();
+        showUndo("Backup imported — snapshot saved", snap, true);
+      } catch (_) { alert("Invalid JSON."); }
+    };
     r.readAsText(file);
   });
 
@@ -863,7 +1018,12 @@ function bindEvents() {
     if (e.target.id === "bldAddSlice") { const div = document.createElement("div"); div.className = "slice-row"; div.style.marginTop = "6px"; div.innerHTML = `<input type="text" class="input-ctrl" placeholder="Label"><input type="number" class="input-ctrl" value="10" min="0">${delBtn("bld-del","data-bld-del")}`; $("bldSlices").appendChild(div); }
     else if (e.target.hasAttribute("data-bld-del") && $("bldSlices").querySelectorAll(".slice-row").length > 1) e.target.closest(".slice-row").remove();
   });
-  $("undoBtn").addEventListener("click", () => { if (undoSnap) { state.layout = undoSnap; undoSnap = null; $("undoToast").hidden = true; touch(null); renderGrid(); } });
+  $("undoBtn").addEventListener("click", () => {
+    if (!undoEntry) return;
+    const entry = undoEntry; undoEntry = null; $("undoToast").hidden = true;
+    if (entry.isFull) restoreFromSnapshot(entry.data, "Undid template change");
+    else { state.layout = entry.data; touch(null); renderGrid(); }
+  });
 
   // Card 3-dot Portal Menu Events
   $("cardMenuPortal").addEventListener("click", (e) => {
@@ -1034,4 +1194,4 @@ function initPWA() {
   });
 }
 
-applyPrefs(); renderAll(); bindEvents(); initGridDnD(); initFirebase(); initPWA();
+applyPrefs(); renderAll(); renderTemplateMenus(); bindEvents(); initGridDnD(); initFirebase(); initPWA();

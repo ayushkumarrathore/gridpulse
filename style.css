@@ -117,6 +117,10 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
 .menu-sub{padding:5px 8px;display:flex;flex-direction:column;gap:5px}
 .menu-sub-lbl{font-size:0.82em;font-weight:800;color:var(--charcoal)}
 .tpl-pills{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.custom-tpl-list{display:flex;flex-direction:column;gap:4px}
+.custom-tpl-row{display:flex;align-items:center;gap:4px}
+.custom-tpl-btn{flex:1;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis;background:var(--head-bg)}
+.menu-item:disabled{opacity:0.48;cursor:not-allowed}
 .menu-section{padding:5px 6px;display:flex;flex-direction:column;gap:5px}
 .swatch-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .swatch-btn{
