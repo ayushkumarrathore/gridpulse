@@ -8,27 +8,163 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar"><div class="topbar-inner">
-<div class="topbar-group">
-<div class="brand"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3" fill="#FFF" stroke="#CBD5E1" stroke-width="1.5"/><rect x="4" y="4" width="7" height="7" rx="1.5" fill="#3B5998"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="#8E4A67"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="#3D7A63"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="#8C6239"/></svg><div><h1 class="brand-title">GridPulse</h1><span class="brand-sub">Habit &amp; Study Matrix</span></div></div>
-<div class="month-nav" role="group" aria-label="Month selector"><button type="button" id="prevMonthBtn" class="btn btn-icon" title="Previous month">&lsaquo;</button><select id="monthSelect" class="select-ctrl" aria-label="Month"></select><select id="yearSelect" class="select-ctrl" aria-label="Year"></select><button type="button" id="nextMonthBtn" class="btn btn-icon" title="Next month">&rsaquo;</button><button type="button" id="todayBtn" class="btn">Today</button></div>
-<div class="monthly-summary"><div class="summary-row"><span class="summary-label">Monthly Progress</span><span class="summary-value tabular" id="summaryText">0 / 0 (0.0%)</span></div><div class="summary-track"><div class="summary-fill" id="summaryFill" style="width:0%"></div></div></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <!-- Left Zone: Brand + Unified Date Pill -->
+    <div class="top-left">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="1" y="1" width="22" height="22" rx="3" fill="#FFF" stroke="#CBD5E1" stroke-width="1.5"/>
+          <rect x="4" y="4" width="7" height="7" rx="1.5" fill="#3B5998"/>
+          <rect x="13" y="4" width="7" height="7" rx="1.5" fill="#8E4A67"/>
+          <rect x="4" y="13" width="7" height="7" rx="1.5" fill="#3D7A63"/>
+          <rect x="13" y="13" width="7" height="7" rx="1.5" fill="#8C6239"/>
+        </svg>
+        <span class="brand-title">GridPulse</span>
+      </div>
+
+      <div class="date-pill" role="group" aria-label="Month and year navigator">
+        <button type="button" id="prevMonthBtn" class="dp-btn" title="Previous month" aria-label="Previous month">&lsaquo;</button>
+        <select id="monthSelect" class="dp-select" aria-label="Month"></select>
+        <select id="yearSelect" class="dp-select dp-year" aria-label="Year"></select>
+        <button type="button" id="nextMonthBtn" class="dp-btn" title="Next month" aria-label="Next month">&rsaquo;</button>
+        <span class="dp-sep" aria-hidden="true"></span>
+        <button type="button" id="todayBtn" class="dp-today">Today</button>
+      </div>
+    </div>
+
+    <!-- Center Zone: Compact Monthly Progress Pill -->
+    <div class="top-center">
+      <div class="progress-pill" title="Monthly completion progress">
+        <span class="pp-label">Progress</span>
+        <div class="pp-track" aria-hidden="true"><div class="pp-fill" id="summaryFill" style="width:0%"></div></div>
+        <span class="pp-val tabular" id="summaryText">0 / 0 (0.0%)</span>
+      </div>
+    </div>
+
+    <!-- Right Zone: + Add Card, Account Pill / Sign In, More Menu -->
+    <div class="top-right">
+      <button type="button" id="addCardBtn" class="btn btn-accent">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
+        <span>Add Card</span>
+      </button>
+
+      <!-- Logged Out: Single Sign In Button -->
+      <button type="button" id="signInBtn" class="btn btn-signin">
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.4 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.2 2.6 1.2 6.6l4 3.1c1-2.9 3.7-5 6.8-5z"/></svg>
+        <span>Sign In</span>
+      </button>
+
+      <!-- Logged In: Account Avatar Pill + Profile Popover -->
+      <div class="pop-wrap" id="accountWrap" hidden>
+        <button type="button" id="accountPillBtn" class="account-pill" aria-haspopup="true" aria-expanded="false" title="Account &amp; Sync">
+          <img id="userAvatar" class="user-avatar" alt="" hidden>
+          <span id="userInitial" class="user-initial" hidden></span>
+          <span class="sync-dot" id="syncDot" data-state="syncing"></span>
+        </button>
+        <div id="profilePopover" class="menu-pop profile-pop" hidden role="dialog" aria-label="Account profile">
+          <div class="prof-info">
+            <div class="prof-name" id="profName">Account</div>
+            <div class="prof-email" id="profEmail"></div>
+            <div class="prof-status" id="profStatus"><span class="sync-dot" id="profDot" data-state="syncing"></span><span id="syncText">Connecting...</span></div>
+          </div>
+          <hr class="menu-div">
+          <button type="button" id="signOutBtn" class="menu-item danger">Sign Out</button>
+        </div>
+      </div>
+
+      <!-- Overflow More Options (⋮) Menu -->
+      <div class="pop-wrap">
+        <button type="button" id="moreBtn" class="btn btn-icon" aria-haspopup="menu" aria-expanded="false" title="More options">&#8942;</button>
+        <div id="moreMenu" class="menu-pop more-pop" hidden role="menu">
+          <button type="button" class="menu-item" data-more="theme">&#127912; Theme &amp; Style</button>
+          <div class="menu-sub">
+            <div class="menu-sub-lbl">&#128203; Load Template</div>
+            <div class="tpl-pills">
+              <button type="button" class="btn btn-xs" data-tpl="blank">Blank</button>
+              <button type="button" class="btn btn-xs" data-tpl="student">Exam Prep</button>
+              <button type="button" class="btn btn-xs" data-tpl="fitness">Fitness</button>
+              <button type="button" class="btn btn-xs" data-tpl="productivity">Productivity</button>
+            </div>
+          </div>
+          <hr class="menu-div">
+          <button type="button" class="menu-item" data-more="export">&#128228; Export JSON Backup</button>
+          <button type="button" class="menu-item" data-more="import">&#128229; Import JSON Backup</button>
+          <hr class="menu-div">
+          <button type="button" class="menu-item" data-more="reset">&#8634; Reset Default Layout</button>
+        </div>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main class="app-shell">
+  <div id="dashboardGrid" class="dashboard-grid"></div>
+</main>
+
+<!-- Floating Card Three-Dot (⋮) Menu Portal -->
+<div id="cardMenuPortal" class="menu-pop card-menu-pop" hidden role="menu"></div>
+
+<!-- Theme & Style Slide-Over Drawer -->
+<aside id="themeDrawer" class="drawer" hidden aria-label="Theme and Style Customizer">
+  <div class="modal-head">
+    <h2 class="modal-title">&#127912; Theme &amp; Style</h2>
+    <button type="button" id="closeThemeBtn" class="del-btn" aria-label="Close">&times;</button>
+  </div>
+  <div class="drawer-body" id="themeBody"></div>
+  <div class="modal-foot">
+    <button type="button" id="resetThemeBtn" class="btn">Reset to Default Style</button>
+  </div>
+</aside>
+
+<!-- Add / Restore Card Modal -->
+<div id="cardModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="modalTitle" class="modal-title">Add Dashboard Card</h2>
+      <button type="button" id="closeModalBtn" class="del-btn" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="restoreBuiltinsBox" class="restore-box" hidden></div>
+      <div class="field-row">
+        <label class="field-label" for="customCardTitle">Card Title</label>
+        <input type="text" id="customCardTitle" class="input-ctrl full" placeholder="e.g. Subject Hours Split" maxlength="50">
+      </div>
+      <div class="field-grid">
+        <div class="field-row">
+          <label class="field-label" for="customCardType">Card Type</label>
+          <select id="customCardType" class="select-ctrl full">
+            <option value="pie">Pie / Donut Chart</option>
+            <option value="table">Custom Spreadsheet Table</option>
+            <option value="checklist">Custom Checklist</option>
+            <option value="notes">Quick Notes / Scratchpad</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label class="field-label" for="customCardSpan">Card Width</label>
+          <select id="customCardSpan" class="select-ctrl full">
+            <option value="4">S (4 cols)</option>
+            <option value="6" selected>M (6 cols)</option>
+            <option value="8">L (8 cols)</option>
+            <option value="12">Full (12 cols)</option>
+          </select>
+        </div>
+      </div>
+      <div id="builderFields" class="builder-fields"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" id="cancelModalBtn" class="btn">Cancel</button>
+      <button type="button" id="createCardBtn" class="btn btn-accent">Create Card</button>
+    </div>
+  </div>
 </div>
-<div class="topbar-actions">
-<select id="templateSelect" class="select-ctrl" aria-label="Load template"><option value="">Load Template...</option><option value="blank">Blank (Empty Slots)</option><option value="student">Student Exam Prep</option><option value="fitness">Fitness &amp; Routine</option><option value="productivity">Productivity</option></select>
-<button type="button" id="themeBtn" class="btn">&#127912; Theme &amp; Style</button>
-<button type="button" id="addCardBtn" class="btn btn-accent"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg><span>Add Card</span></button>
-<button type="button" id="resetLayoutBtn" class="btn" title="Restore default layout"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.5M2.5 2v3.5H6"/></svg><span>Reset Layout</span></button>
-<button type="button" id="exportBtn" class="btn" title="Export JSON"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 2v8M5 7l3 3 3-3M2.5 11.5v2h11v-2"/></svg><span>Export</span></button>
-<button type="button" id="importBtn" class="btn" title="Import JSON"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 10V2M5 5l3-3 3 3M2.5 11.5v2h11v-2"/></svg><span>Import</span></button>
-<input type="file" id="importFile" accept=".json,application/json" hidden>
-<div class="auth-cluster"><span class="status-badge" id="syncBadge" data-state="local"><span class="status-dot"></span><span id="syncText">Local Only</span></span><div class="account-pill" id="accountPill" hidden><img id="userAvatar" class="user-avatar" alt="" hidden><span id="userInitial" class="user-initial" hidden></span><span id="userEmail" class="user-email"></span></div><button type="button" id="signInBtn" class="btn"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.4 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.2 2.6 1.2 6.6l4 3.1c1-2.9 3.7-5 6.8-5z"/></svg><span>Sign in</span></button><button type="button" id="signOutBtn" class="btn btn-signout" hidden>Sign Out</button></div>
+
+<div id="undoToast" class="toast" hidden>
+  <span id="toastMsg">Card removed</span>
+  <button type="button" id="undoBtn" class="btn btn-xs btn-accent">Undo</button>
 </div>
-</div></header>
-<main class="app-shell"><div id="dashboardGrid" class="dashboard-grid"></div></main>
-<aside id="themeDrawer" class="drawer" hidden aria-label="Theme and Style Customizer"><div class="modal-head"><h2 class="modal-title">&#127912; Theme &amp; Style</h2><button type="button" id="closeThemeBtn" class="del-btn" aria-label="Close">&times;</button></div><div class="drawer-body" id="themeBody"></div><div class="modal-foot"><button type="button" id="resetThemeBtn" class="btn">Reset to Default Style</button></div></aside>
-<div id="cardModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle" class="modal-title">Add Dashboard Card</h2><button type="button" id="closeModalBtn" class="del-btn" aria-label="Close">&times;</button></div><div class="modal-body"><div id="restoreBuiltinsBox" class="restore-box" hidden></div><div class="field-row"><label class="field-label" for="customCardTitle">Card Title</label><input type="text" id="customCardTitle" class="input-ctrl full" placeholder="e.g. Subject Hours Split" maxlength="50"></div><div class="field-grid"><div class="field-row"><label class="field-label" for="customCardType">Card Type</label><select id="customCardType" class="select-ctrl full"><option value="pie">Pie / Donut Chart</option><option value="table">Custom Spreadsheet Table</option><option value="checklist">Custom Checklist</option><option value="notes">Quick Notes / Scratchpad</option></select></div><div class="field-row"><label class="field-label" for="customCardSpan">Card Width</label><select id="customCardSpan" class="select-ctrl full"><option value="4">S (4 cols)</option><option value="6" selected>M (6 cols)</option><option value="8">L (8 cols)</option><option value="12">Full (12 cols)</option></select></div></div><div id="builderFields" class="builder-fields"></div></div><div class="modal-foot"><button type="button" id="cancelModalBtn" class="btn">Cancel</button><button type="button" id="createCardBtn" class="btn btn-accent">Create Card</button></div></div></div>
-<div id="undoToast" class="toast" hidden><span id="toastMsg">Card removed</span><button type="button" id="undoBtn" class="btn btn-xs btn-accent">Undo</button></div>
+
 <script type="module" src="app.js"></script>
 </body>
 </html>

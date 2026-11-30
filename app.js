@@ -10,6 +10,7 @@ const STATE_KEY = "gridpulse_v2", PREFS_KEY = "gridpulse_prefs_v1";
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DAYS = ["S","M","T","W","T","F","S"];
 const PIE_COLORS = ["#3B5998","#8E4A67","#3D7A63","#8C6239","#5A5278","#2563EB","#0F766E","#B45309"];
+const HDR_SWATCHES = ["#8FAADC","#C48BA3","#8AB8A6","#CCA682","#A39EC0","#E2E8F0"];
 const SPANS = [["S",4],["M",6],["L",8],["Full",12]];
 const PRESETS = {
   classic: { n:"Classic Pastel Sheet", bg:"#F8FAFC", card:"#FFFFFF", head:"#F1F5F9", bd:"#CBD5E1", bds:"#E2E8F0", ink:"#0F172A", acc:"#3B5998", w:["#3B5998","#8E4A67","#3D7A63","#8C6239","#5A5278"], h:["#8FAADC","#C48BA3","#8AB8A6","#CCA682","#A39EC0"] },
@@ -54,13 +55,13 @@ const rgb = (h) => [0,2,4].map((i) => parseInt(h.slice(1 + i, 3 + i), 16));
 const mixHex = (a, b, w) => { const [r1,g1,b1] = rgb(a), [r2,g2,b2] = rgb(b), x = (v) => Math.round(v).toString(16).padStart(2,"0"); return `#${x(r1*w+r2*(1-w))}${x(g1*w+g2*(1-w))}${x(b1*w+b2*(1-w))}`; };
 const isLight = (h) => { if (!isHex(h)) return true; const [r,g,b] = rgb(h); return (0.299*r + 0.587*g + 0.114*b) > 145; };
 
+// --- Preferences & Theme ---
 function defaultPrefs() { const p = PRESETS.classic; return { preset:"classic", accent:p.acc, bg:p.bg, card:p.card, ink:p.ink, border:p.bd, weeks:[...p.w], font:"system", fontSize:13, density:"standard", cardStyle:"sharp", updatedAt:0 }; }
 function normPrefs(r) {
   const d = defaultPrefs(); if (!r || typeof r !== "object") return d;
   return {
     preset: PRESETS[r.preset] ? r.preset : "classic",
-    accent: isHex(r.accent) ? r.accent : d.accent, bg: isHex(r.bg) ? r.bg : d.bg, card: isHex(r.card) ? r.card : d.card, ink: isHex(r.ink) ? r.ink : d.ink,
-    border: isHex(r.border) ? r.border : d.border,
+    accent: isHex(r.accent) ? r.accent : d.accent, bg: isHex(r.bg) ? r.bg : d.bg, card: isHex(r.card) ? r.card : d.card, ink: isHex(r.ink) ? r.ink : d.ink, border: isHex(r.border) ? r.border : d.border,
     weeks: Array.isArray(r.weeks) && r.weeks.length === 5 ? r.weeks.map((c, i) => isHex(c) ? c : d.weeks[i]) : d.weeks,
     font: FONTS[r.font] ? r.font : "system", fontSize: [13,15,17,19].includes(+r.fontSize) ? +r.fontSize : 13,
     density: DENSITIES[r.density] ? r.density : "standard", cardStyle: CARD_STYLES[r.cardStyle] ? r.cardStyle : "sharp", updatedAt: Number(r.updatedAt) || 0
@@ -77,6 +78,7 @@ function applyPrefs() {
   prefs.weeks.forEach((c, i) => { s.setProperty(`--w${i+1}-fill`, c); s.setProperty(`--w${i+1}-head`, c.toLowerCase()===pr.w[i].toLowerCase() ? pr.h[i] : mixHex(c, prefs.card, dark?0.5:0.45)); });
 }
 
+// --- Dashboard State ---
 function todayInfo() { const n = new Date(); return { key:mKey(n.getFullYear(), n.getMonth()), year:n.getFullYear(), monthIdx:n.getMonth(), day:n.getDate() }; }
 function makeBlankMonth(tpl) {
   const has = tpl?.habits?.length;
@@ -108,7 +110,7 @@ function normalizeState(raw) {
       const def = DEFAULT_LAYOUT.find((d) => d.id === c.id), color = isHex(c.color) ? c.color : "";
       const span = [4,6,8,12].includes(+c.span) ? +c.span : (def?.span || 6), height = Number(c.height) >= 150 ? Number(c.height) : null;
       if (def) list.push({ ...def, title:String(c.title || def.title), span, height, color });
-      else if (c.custom) list.push({ id:String(c.id), type:["pie","table","checklist","notes"].includes(c.type) ? c.type : "notes", title:String(c.title || "Custom Card"), span, height, color, custom:true, data:c.data || {} });
+      else list.push({ id:String(c.id), type:String(c.type || "notes"), title:String(c.title || "Custom Card"), span, height, color, custom:!!c.custom, data:c.data || {} });
     }
     base.layout = list;
   }
@@ -131,12 +133,13 @@ function habitStats(m, days) {
     return { id:h.id, index:idx + 1, name:tr || `Habit #${idx + 1}`, hasName:!!tr, goal, count, pct:goal > 0 ? (count / goal) * 100 : 0, streak:best };
   });
 }
+
 function donutSvg(pct, sz, r, sw, color, fs, lbl) {
   const c = sz / 2, circ = 2 * Math.PI * r, off = circ * (1 - Math.min(100, Math.max(0, pct)) / 100);
   return `<svg viewBox="0 0 ${sz} ${sz}" width="${sz}" height="${sz}" role="img" aria-label="${esc(lbl)}: ${pct.toFixed(1)}%"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--border-soft)" stroke-width="${sw}"/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 ${c} ${c})"/><text x="${c}" y="${c}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="800" fill="var(--ink)" class="tabular">${pct.toFixed(1)}%</text></svg>`;
 }
 const chkHtml = (wk, on, lbl) => `<button type="button" class="chk-btn${on ? " checked" : ""}" data-wk="${wk}" aria-pressed="${on}" aria-label="${esc(lbl)}">${CHK_SVG}</button>`;
-const addRowBar = (inpId, ph, act, cls = "") => `<div class="add-row-bar"><input type="text" id="${inpId}" class="input-ctrl" placeholder="${ph}" maxlength="60"><button type="button" class="btn ${cls}" data-action="${act}">+ Add Row</button></div>`;
+const addRowBar = (inpId, ph, act, cls = "") => `<div class="add-row-bar"><input type="text" id="${inpId}" class="input-ctrl" placeholder="${ph}" maxlength="60"><button type="button" class="btn btn-xs ${cls}" data-action="${act}">+ Add Row</button></div>`;
 const delBtn = (act, extra) => `<button type="button" class="del-btn" data-action="${act}" ${extra}>&times;</button>`;
 
 function renderSelectors() {
@@ -150,8 +153,9 @@ function renderSummary() {
   const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx), m = getMonth(), total = m.habits.length * days;
   let done = 0; for (const h of m.habits) for (const d of (m.checks[h.id] || [])) if (d >= 1 && d <= days) done++;
   const pct = total > 0 ? (done / total) * 100 : 0;
-  $("summaryText").textContent = `${done} / ${total} (${pct.toFixed(1)}%)`; $("summaryFill").style.width = `${Math.min(100, pct).toFixed(1)}%`;
-  const meta = document.querySelector('[data-card-meta="barChart"]'); if (meta) meta.textContent = `${MONTHS[monthIdx]} ${year} • Days 1–${days}`;
+  $("summaryText").textContent = `${done} / ${total} (${pct.toFixed(1)}%)`;
+  $("summaryFill").style.width = `${Math.min(100, pct).toFixed(1)}%`;
+  document.querySelectorAll('[data-card-meta-type="barChart"]').forEach((el) => { el.textContent = `${MONTHS[monthIdx]} ${year} • Days 1–${days}`; });
 }
 
 function renderBarChartHtml() {
@@ -267,19 +271,94 @@ function renderCustomCardBody(card) {
 
 const renderCardBodyContent = (c) => ({ barChart:renderBarChartHtml, weeklyDonuts:renderWeeklyDonutsHtml, matrix:renderMatrixHtml, weeklyHabits:renderWeeklyHabitsHtml, monthlyHabits:renderMonthlyHabitsHtml, leaderboard:renderLeaderboardHtml, progressTable:renderProgressTableHtml }[c.type] || (() => renderCustomCardBody(c)))();
 
+// --- Clean Card Grid & Scalable Three-Dot (⋮) Menu ---
+let editingTitleId = null;
+
 function renderGrid() {
   const { year, monthIdx } = parseKey(state.currentKey), days = dim(year, monthIdx);
   $("dashboardGrid").innerHTML = state.layout.map((c) => {
     const cid = esc(c.id), hs = c.height ? `height:${c.height}px;` : "", hdr = c.color ? `background:${c.color};color:${isLight(c.color) ? "#0F172A" : "#F8FAFC"};` : "";
     const meta = c.type === "barChart" ? `${MONTHS[monthIdx]} ${year} • Days 1–${days}` : c.type === "weeklyDonuts" ? "Weeks 1–5" : "";
-    return `<section class="widget-card" data-card-id="${cid}" data-span="${c.span}" style="grid-column:span ${c.span};${hs}"><div class="card-head" style="${hdr}"><div class="card-head-left"><span class="drag-handle" data-drag-handle="${cid}" title="Drag">&#8942;&#8942;</span><input type="text" class="card-title-input" id="title-${cid}" data-action="rename-card" data-card="${cid}" value="${esc(c.title)}" maxlength="50"><button type="button" class="pencil-btn" data-action="focus-title" data-card="${cid}" title="Rename">&#9998;</button>${meta ? `<span class="card-meta tabular" data-card-meta="${cid}">${esc(meta)}</span>` : ""}</div><div class="card-head-right"><input type="color" class="card-color-pick" data-action="card-color" data-card="${cid}" value="${c.color || prefs.card}" title="Header color"><div class="size-group">${SPANS.map(([l,v]) => `<button type="button" class="size-btn${c.span === v ? " active" : ""}" data-action="resize-card" data-card="${cid}" data-span="${v}">${l}</button>`).join("")}</div><button type="button" class="del-btn" data-action="delete-card" data-card="${cid}" title="Remove card">&#128465;</button></div></div><div class="card-body" data-card-body="${cid}">${renderCardBodyContent(c)}</div></section>`;
+    const titleEl = editingTitleId === c.id
+      ? `<input type="text" class="card-title-input" id="titleEdit-${cid}" data-action="rename-card" data-card="${cid}" value="${esc(c.title)}" maxlength="50">`
+      : `<span class="card-title-txt" data-action="dbl-rename" data-card="${cid}" title="Double-click or use ⋮ to rename">${esc(c.title)}</span>`;
+    return `<section class="widget-card" data-card-id="${cid}" data-span="${c.span}" style="grid-column:span ${c.span};${hs}">
+      <div class="card-head" style="${hdr}">
+        <div class="card-head-left">
+          <span class="drag-handle" data-drag-handle="${cid}" title="Drag to reorder">&#8942;&#8942;</span>
+          ${titleEl}
+          ${meta ? `<span class="card-meta tabular" data-card-meta-type="${esc(c.type)}">${esc(meta)}</span>` : ""}
+        </div>
+        <button type="button" class="card-dots-btn" data-action="card-menu" data-card="${cid}" aria-haspopup="menu" title="Card options">&#8942;</button>
+      </div>
+      <div class="card-body" data-card-body="${cid}">${renderCardBodyContent(c)}</div>
+    </section>`;
   }).join("");
+  if (editingTitleId) {
+    const inp = $(`titleEdit-${editingTitleId}`);
+    if (inp) { inp.focus(); inp.select(); }
+  }
 }
 
+function refreshByType(type) {
+  state.layout.filter((c) => c.type === type).forEach((c) => {
+    const b = document.querySelector(`[data-card-body="${CSS.escape(c.id)}"]`);
+    if (b) b.innerHTML = renderCardBodyContent(c);
+  });
+}
 function refreshCardBody(cid) { const c = state.layout.find((x) => x.id === cid), b = document.querySelector(`[data-card-body="${CSS.escape(cid)}"]`); if (c && b) b.innerHTML = renderCardBodyContent(c); }
-function refreshAnalytics() { renderSummary(); refreshCardBody("barChart"); refreshCardBody("weeklyDonuts"); const f = $("matrixFoot"); if (f) f.innerHTML = renderMatrixFooterHtml(); refreshCardBody("leaderboard"); refreshCardBody("progressTable"); }
+function refreshAnalytics() {
+  renderSummary(); refreshByType("barChart"); refreshByType("weeklyDonuts");
+  document.querySelectorAll("#matrixFoot").forEach((f) => { f.innerHTML = renderMatrixFooterHtml(); });
+  refreshByType("leaderboard"); refreshByType("progressTable");
+}
 function renderAll() { renderSelectors(); renderGrid(); renderSummary(); }
 
+// --- Menu / Popover Manager (Only 1 Open at a Time) ---
+let activeCardMenuId = null;
+
+function closeAllMenus() {
+  $("moreMenu").hidden = true;
+  $("moreBtn").setAttribute("aria-expanded", "false");
+  $("profilePopover").hidden = true;
+  $("accountPillBtn").setAttribute("aria-expanded", "false");
+  $("cardMenuPortal").hidden = true;
+  activeCardMenuId = null;
+}
+
+function openCardMenu(cid, anchorEl) {
+  const wasSame = activeCardMenuId === cid && !$("cardMenuPortal").hidden;
+  closeAllMenus();
+  if (wasSame) return;
+  const c = state.layout.find((x) => x.id === cid); if (!c) return;
+  activeCardMenuId = cid;
+  const portal = $("cardMenuPortal"), ecid = esc(cid);
+  portal.innerHTML = `
+    <button type="button" class="menu-item" data-cmenu="rename" data-card="${ecid}">&#9998; Rename Card</button>
+    <div class="menu-section">
+      <div class="menu-sub-lbl">Card Width</div>
+      <div class="size-group">${SPANS.map(([l, v]) => `<button type="button" class="size-btn${c.span === v ? " active" : ""}" data-cmenu="span" data-span="${v}" data-card="${ecid}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="menu-section">
+      <div class="menu-sub-lbl">Header Color</div>
+      <div class="swatch-row">
+        <button type="button" class="swatch-btn${!c.color ? " active" : ""}" data-cmenu="color" data-color="" data-card="${ecid}" title="Default">&#8634;</button>
+        ${HDR_SWATCHES.map((sw) => `<button type="button" class="swatch-btn${c.color === sw ? " active" : ""}" style="background:${sw}" data-cmenu="color" data-color="${sw}" data-card="${ecid}" title="${sw}"></button>`).join("")}
+        <input type="color" class="card-color-pick" data-cmenu-color="${ecid}" value="${c.color || prefs.card}" title="Custom color">
+      </div>
+    </div>
+    <button type="button" class="menu-item" data-cmenu="duplicate" data-card="${ecid}">&#10697; Duplicate Card</button>
+    <hr class="menu-div">
+    <button type="button" class="menu-item danger" data-cmenu="delete" data-card="${ecid}">&#128465; Delete Card</button>`;
+  portal.hidden = false;
+  const r = anchorEl.getBoundingClientRect(), pw = portal.offsetWidth || 232, ph = portal.offsetHeight || 240;
+  const left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.right - pw));
+  const top = r.bottom + ph + 8 > window.innerHeight ? Math.max(8, r.top - ph - 4) : r.bottom + 4;
+  portal.style.left = `${left}px`;
+  portal.style.top = `${top}px`;
+}
+
+// --- Theme & Style Drawer ---
 function renderThemeDrawer() {
   const seg = (arr, attr, cur) => `<div class="seg-row">${arr.map(([v, l]) => `<button type="button" class="btn${cur === v ? " active" : ""}" ${attr}="${v}">${l}</button>`).join("")}</div>`;
   $("themeBody").innerHTML = `
@@ -292,16 +371,19 @@ function renderThemeDrawer() {
     <div class="cust-sec" style="border:none"><div class="cust-sec-title">Card Design Style</div>${seg([["sharp","Sharp Sheet"],["rounded","Soft Rounded"],["borderless","Borderless"]],"data-pref-style",prefs.cardStyle)}</div>`;
 }
 
-// --- Firebase Sync (state + preferences) ---
+// --- Firebase Sync ---
 const fb = { ready:false, auth:null, db:null, user:null, unsubS:null, unsubP:null, fs:null, am:null };
 let syncT = null, prefT = null, remoteLock = false;
-const setSync = (st, txt) => { $("syncBadge").setAttribute("data-state", st); $("syncText").textContent = txt; };
-
+function setSync(st, txt) {
+  $("syncDot").setAttribute("data-state", st);
+  $("profDot").setAttribute("data-state", st);
+  $("syncText").textContent = txt;
+}
 function scheduleSync() {
   if (!fb.ready || !fb.user || remoteLock) return;
   setSync("syncing", "Syncing..."); clearTimeout(syncT);
   syncT = setTimeout(async () => {
-    try { await fb.fs.setDoc(fb.fs.doc(fb.db, "users", fb.user.uid, "dashboard", "state"), { ...state, touched:true }); setSync("synced", "Synced"); }
+    try { await fb.fs.setDoc(fb.fs.doc(fb.db, "users", fb.user.uid, "dashboard", "state"), { ...state, touched:true }); setSync("synced", "Synced to Cloud"); }
     catch (_) { setSync("error", "Offline"); }
   }, 500);
 }
@@ -314,10 +396,10 @@ function subscribeCloud() {
   fb.unsubS?.(); fb.unsubP?.(); if (!fb.ready || !fb.user) return;
   const u = fb.user.uid;
   fb.unsubS = fb.fs.onSnapshot(fb.fs.doc(fb.db, "users", u, "dashboard", "state"), (snap) => {
-    if (!snap.exists()) { if (state.touched) scheduleSync(); else setSync("synced", "Synced"); return; }
+    if (!snap.exists()) { if (state.touched) scheduleSync(); else setSync("synced", "Synced to Cloud"); return; }
     const cl = normalizeState(snap.data()); cl.touched = true;
-    if (!state.touched || cl.updatedAt > (state.updatedAt || 0)) { remoteLock = true; state = cl; saveLocal(); renderAll(); remoteLock = false; setSync("synced", "Synced"); }
-    else if ((state.updatedAt || 0) > cl.updatedAt) scheduleSync(); else setSync("synced", "Synced");
+    if (!state.touched || cl.updatedAt > (state.updatedAt || 0)) { remoteLock = true; state = cl; saveLocal(); renderAll(); remoteLock = false; setSync("synced", "Synced to Cloud"); }
+    else if ((state.updatedAt || 0) > cl.updatedAt) scheduleSync(); else setSync("synced", "Synced to Cloud");
   }, () => setSync("error", "Offline"));
   fb.unsubP = fb.fs.onSnapshot(fb.fs.doc(fb.db, "users", u, "dashboard", "preferences"), (snap) => {
     if (!snap.exists()) { if (prefs.updatedAt) schedulePrefSync(); return; }
@@ -330,15 +412,19 @@ async function initFirebase() {
     const [appMod, am, fs] = await Promise.all([import("https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js"), import("https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js"), import("https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js")]);
     const app = appMod.initializeApp(FIREBASE_CONFIG); fb.auth = am.getAuth(app); fb.db = fs.getFirestore(app); fb.am = am; fb.fs = fs; fb.ready = true;
     am.onAuthStateChanged(fb.auth, (user) => {
-      fb.user = user || null; const pill = $("accountPill"), av = $("userAvatar"), ini = $("userInitial");
+      fb.user = user || null; const wrap = $("accountWrap"), av = $("userAvatar"), ini = $("userInitial");
       if (user) {
-        $("userEmail").textContent = user.email || user.displayName || "Account";
+        $("profName").textContent = user.displayName || "Signed In";
+        $("profEmail").textContent = user.email || "";
         if (user.photoURL) { av.src = user.photoURL; av.referrerPolicy = "no-referrer"; av.hidden = false; ini.hidden = true; }
         else { ini.textContent = (user.email || user.displayName || "U")[0].toUpperCase(); ini.hidden = false; av.hidden = true; }
-        pill.hidden = false; $("signOutBtn").hidden = false; $("signInBtn").hidden = true; setSync("syncing", "Connecting..."); subscribeCloud();
-      } else { fb.unsubS?.(); fb.unsubP?.(); pill.hidden = true; $("signOutBtn").hidden = true; $("signInBtn").hidden = false; setSync("local", "Local Only"); }
+        $("signInBtn").hidden = true; wrap.hidden = false; setSync("syncing", "Connecting..."); subscribeCloud();
+      } else {
+        fb.unsubS?.(); fb.unsubP?.(); closeAllMenus();
+        wrap.hidden = true; $("signInBtn").hidden = false; setSync("local", "Local Only");
+      }
     });
-  } catch (_) { setSync("local", "Local Only"); }
+  } catch (_) {}
 }
 
 const touch = (m) => { const now = Date.now(); if (m) { m.updatedAt = now; m.touched = true; } state.updatedAt = now; state.touched = true; saveLocal(); scheduleSync(); };
@@ -356,6 +442,7 @@ function renderBuilderFields(type) {
 }
 
 function openModal() {
+  closeAllMenus();
   const present = new Set(state.layout.map((c) => c.id)), missing = DEFAULT_LAYOUT.filter((d) => !present.has(d.id)), box = $("restoreBuiltinsBox");
   box.hidden = !missing.length;
   box.innerHTML = missing.length ? `<div class="field-label">Restore Deleted Built-in Cards</div><div class="restore-pills">${missing.map((d) => `<button type="button" class="btn btn-xs" data-restore-id="${esc(d.id)}">+ ${esc(d.title)}</button>`).join("")}</div>` : "";
@@ -382,7 +469,7 @@ function initGridDnD() {
   const grid = $("dashboardGrid"); let drag = null, resz = null;
   grid.addEventListener("pointerdown", (e) => {
     const h = e.target.closest("[data-drag-handle]");
-    if (h) { e.preventDefault(); const id = h.getAttribute("data-drag-handle"), src = grid.querySelector(`[data-card-id="${CSS.escape(id)}"]`); if (src) { drag = { id, src, tgt:null }; src.classList.add("is-dragging"); } return; }
+    if (h) { e.preventDefault(); closeAllMenus(); const id = h.getAttribute("data-drag-handle"), src = grid.querySelector(`[data-card-id="${CSS.escape(id)}"]`); if (src) { drag = { id, src, tgt:null }; src.classList.add("is-dragging"); } return; }
     const ce = e.target.closest(".widget-card"); if (ce) resz = { id:ce.getAttribute("data-card-id"), el:ce, h:ce.style.height };
   });
   window.addEventListener("pointermove", (e) => {
@@ -418,15 +505,61 @@ function bindEvents() {
   $("nextMonthBtn").addEventListener("click", () => { const { year, monthIdx } = parseKey(state.currentKey), d = new Date(year, monthIdx + 1, 1); switchMonth(mKey(d.getFullYear(), d.getMonth())); });
   $("todayBtn").addEventListener("click", () => switchMonth(todayInfo().key));
   ["monthSelect","yearSelect"].forEach((id) => $(id).addEventListener("change", () => switchMonth(mKey(+$("yearSelect").value, +$("monthSelect").value))));
-  $("templateSelect").addEventListener("change", (e) => {
-    const tpl = TEMPLATES[e.target.value]; e.target.value = ""; if (!tpl) return; const m = getMonth();
-    if (Object.values(m.checks).some((a) => a?.length) && !confirm("Replace current month's habits with this template?")) return;
-    m.habits = tpl.d.map((name) => ({ id:uid(), name, goal:30 })); m.checks = {};
-    m.weeklyHabits = tpl.w.map((name) => ({ id:uid(), name, weeks:[false,false,false,false,false] }));
-    m.monthlyHabits = tpl.m.map((name) => ({ id:uid(), name, done:false })); touch(m); renderAll();
+
+  // Popover toggles & global dismiss
+  $("accountPillBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = $("profilePopover").hidden;
+    closeAllMenus();
+    $("profilePopover").hidden = !open;
+    $("accountPillBtn").setAttribute("aria-expanded", String(open));
+  });
+  $("moreBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = $("moreMenu").hidden;
+    closeAllMenus();
+    $("moreMenu").hidden = !open;
+    $("moreBtn").setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".menu-pop") && !e.target.closest("#moreBtn") && !e.target.closest("#accountPillBtn") && !e.target.closest('[data-action="card-menu"]')) {
+      closeAllMenus();
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { closeAllMenus(); $("cardModal").hidden = true; $("themeDrawer").hidden = true; }
   });
 
-  $("themeBtn").addEventListener("click", () => { const d = $("themeDrawer"); d.hidden = !d.hidden; if (!d.hidden) renderThemeDrawer(); });
+  // More Options menu actions
+  $("moreMenu").addEventListener("click", (e) => {
+    const mBtn = e.target.closest("[data-more]"), tplBtn = e.target.closest("[data-tpl]");
+    if (mBtn) {
+      const act = mBtn.dataset.more; closeAllMenus();
+      if (act === "theme") { $("themeDrawer").hidden = false; renderThemeDrawer(); }
+      else if (act === "export") { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); }
+      else if (act === "import") $("importFile").click();
+      else if (act === "reset") { state.layout = [...DEFAULT_LAYOUT.map((c) => ({ ...c })), ...state.layout.filter((c) => c.custom).map((c) => ({ ...c, height:null }))]; touch(null); renderGrid(); }
+    } else if (tplBtn) {
+      const tpl = TEMPLATES[tplBtn.dataset.tpl]; closeAllMenus(); if (!tpl) return;
+      const m = getMonth();
+      if (Object.values(m.checks).some((a) => a?.length) && !confirm("Replace current month's habits with this template?")) return;
+      m.habits = tpl.d.map((name) => ({ id:uid(), name, goal:30 })); m.checks = {};
+      m.weeklyHabits = tpl.w.map((name) => ({ id:uid(), name, weeks:[false,false,false,false,false] }));
+      m.monthlyHabits = tpl.m.map((name) => ({ id:uid(), name, done:false }));
+      touch(m); renderAll();
+    }
+  });
+
+  $("importFile").addEventListener("change", (e) => {
+    const file = e.target.files[0]; e.target.value = ""; if (!file) return; const r = new FileReader();
+    r.onload = () => { try { const p = JSON.parse(String(r.result || "")), rs = p.state || p; if (!rs?.months) return alert("Invalid backup."); state = normalizeState({ ...rs, updatedAt:Date.now(), touched:true }); Object.values(state.months).forEach((m) => { m.touched = true; }); if (p.prefs) { prefs = normPrefs({ ...p.prefs, updatedAt:Date.now() }); savePrefsLocal(); applyPrefs(); schedulePrefSync(); } saveLocal(); renderAll(); scheduleSync(); } catch (_) { alert("Invalid JSON."); } };
+    r.readAsText(file);
+  });
+
+  $("signInBtn").addEventListener("click", async () => { if (!fb.ready) return alert("Firebase initializing."); try { await fb.am.signInWithPopup(fb.auth, new fb.am.GoogleAuthProvider()); } catch (_) { setSync("error", "Auth cancelled"); if (location.protocol === "file:") alert("Requires HTTP/HTTPS."); } });
+  $("signOutBtn").addEventListener("click", () => { closeAllMenus(); if (fb.ready && fb.auth) fb.am.signOut(fb.auth); });
+
+  // Theme Drawer
   $("closeThemeBtn").addEventListener("click", () => { $("themeDrawer").hidden = true; });
   $("resetThemeBtn").addEventListener("click", () => { prefs = defaultPrefs(); touchPrefs(); renderThemeDrawer(); renderGrid(); });
   $("themeBody").addEventListener("click", (e) => {
@@ -439,15 +572,15 @@ function bindEvents() {
   $("themeBody").addEventListener("input", (e) => {
     const el = e.target;
     if (el.dataset.prefC) { prefs[el.dataset.prefC] = el.value; touchPrefs(); }
-    else if (el.dataset.prefWk !== undefined) { prefs.weeks[+el.dataset.prefWk] = el.value; touchPrefs(); refreshCardBody("barChart"); refreshCardBody("weeklyDonuts"); refreshCardBody("monthlyHabits"); }
+    else if (el.dataset.prefWk !== undefined) { prefs.weeks[+el.dataset.prefWk] = el.value; touchPrefs(); refreshByType("barChart"); refreshByType("weeklyDonuts"); refreshByType("monthlyHabits"); }
   });
   $("themeBody").addEventListener("change", (e) => { if (e.target.id === "prefFontSel") { prefs.font = e.target.value; touchPrefs(); } });
 
+  // Add Card Modal & Undo
   $("addCardBtn").addEventListener("click", openModal);
   $("closeModalBtn").addEventListener("click", () => { $("cardModal").hidden = true; });
   $("cancelModalBtn").addEventListener("click", () => { $("cardModal").hidden = true; });
   $("cardModal").addEventListener("click", (e) => { if (e.target.id === "cardModal") $("cardModal").hidden = true; });
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("cardModal").hidden = true; $("themeDrawer").hidden = true; } });
   $("createCardBtn").addEventListener("click", createCustomCard);
   $("customCardType").addEventListener("change", (e) => renderBuilderFields(e.target.value));
   $("restoreBuiltinsBox").addEventListener("click", (e) => { const def = DEFAULT_LAYOUT.find((d) => d.id === e.target.getAttribute("data-restore-id")); if (def) { state.layout.push({ ...def }); touch(null); $("cardModal").hidden = true; renderGrid(); } });
@@ -455,26 +588,43 @@ function bindEvents() {
     if (e.target.id === "bldAddSlice") { const div = document.createElement("div"); div.className = "slice-row"; div.style.marginTop = "6px"; div.innerHTML = `<input type="text" class="input-ctrl" placeholder="Label"><input type="number" class="input-ctrl" value="10" min="0">${delBtn("bld-del","data-bld-del")}`; $("bldSlices").appendChild(div); }
     else if (e.target.hasAttribute("data-bld-del") && $("bldSlices").querySelectorAll(".slice-row").length > 1) e.target.closest(".slice-row").remove();
   });
-
-  $("resetLayoutBtn").addEventListener("click", () => { state.layout = [...DEFAULT_LAYOUT.map((c) => ({ ...c })), ...state.layout.filter((c) => c.custom).map((c) => ({ ...c, height:null }))]; touch(null); renderGrid(); });
   $("undoBtn").addEventListener("click", () => { if (undoSnap) { state.layout = undoSnap; undoSnap = null; $("undoToast").hidden = true; touch(null); renderGrid(); } });
-  $("exportBtn").addEventListener("click", () => { const blob = new Blob([JSON.stringify({ app:"GridPulse", version:2, exportedAt:new Date().toISOString(), state, prefs }, null, 2)], { type:"application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `gridpulse-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url); });
-  $("importBtn").addEventListener("click", () => $("importFile").click());
-  $("importFile").addEventListener("change", (e) => {
-    const file = e.target.files[0]; e.target.value = ""; if (!file) return; const r = new FileReader();
-    r.onload = () => { try { const p = JSON.parse(String(r.result || "")), rs = p.state || p; if (!rs?.months) return alert("Invalid backup."); state = normalizeState({ ...rs, updatedAt:Date.now(), touched:true }); Object.values(state.months).forEach((m) => { m.touched = true; }); if (p.prefs) { prefs = normPrefs({ ...p.prefs, updatedAt:Date.now() }); savePrefsLocal(); applyPrefs(); schedulePrefSync(); } saveLocal(); renderAll(); scheduleSync(); } catch (_) { alert("Invalid JSON."); } };
-    r.readAsText(file);
-  });
-  $("signInBtn").addEventListener("click", async () => { if (!fb.ready) return alert("Firebase initializing."); try { await fb.am.signInWithPopup(fb.auth, new fb.am.GoogleAuthProvider()); } catch (_) { setSync("error", "Auth cancelled"); if (location.protocol === "file:") alert("Requires HTTP/HTTPS."); } });
-  $("signOutBtn").addEventListener("click", () => { if (fb.ready && fb.auth) fb.am.signOut(fb.auth); });
 
+  // Card 3-dot Portal Menu Events
+  $("cardMenuPortal").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cmenu]"); if (!btn) return;
+    const act = btn.dataset.cmenu, cid = btn.dataset.card, idx = state.layout.findIndex((c) => c.id === cid);
+    if (idx === -1) return;
+    const card = state.layout[idx];
+    if (act === "rename") {
+      closeAllMenus(); editingTitleId = cid; renderGrid();
+    } else if (act === "span") {
+      card.span = +btn.dataset.span; touch(null); closeAllMenus(); renderGrid();
+    } else if (act === "color") {
+      card.color = btn.dataset.color; touch(null); closeAllMenus(); renderGrid();
+    } else if (act === "duplicate") {
+      const clone = JSON.parse(JSON.stringify(card));
+      clone.id = uid(); clone.title = `${card.title} (Copy)`;
+      state.layout.splice(idx + 1, 0, clone); touch(null); closeAllMenus(); renderGrid();
+    } else if (act === "delete") {
+      const snap = state.layout.map((x) => ({ ...x })), rem = state.layout.splice(idx, 1)[0];
+      closeAllMenus(); touch(null); renderGrid(); showUndo(`Removed "${rem.title}"`, snap);
+    }
+  });
+  $("cardMenuPortal").addEventListener("input", (e) => {
+    const cid = e.target.getAttribute("data-cmenu-color"); if (!cid) return;
+    const c = state.layout.find((x) => x.id === cid); if (!c) return;
+    c.color = e.target.value; touch(null);
+    const hd = document.querySelector(`[data-card-id="${CSS.escape(cid)}"] .card-head`);
+    if (hd) { hd.style.background = c.color; hd.style.color = isLight(c.color) ? "#0F172A" : "#F8FAFC"; }
+  });
+
+  // Grid Interactions
   const grid = $("dashboardGrid");
   grid.addEventListener("click", (e) => {
     const el = e.target.closest("[data-action]"); if (!el) return;
     const act = el.getAttribute("data-action"), id = el.getAttribute("data-id"), cid = el.getAttribute("data-card"), m = getMonth();
-    if (act === "focus-title") { const inp = $(`title-${cid}`); inp?.focus(); inp?.select(); }
-    else if (act === "resize-card") { const c = state.layout.find((x) => x.id === cid), sp = +el.getAttribute("data-span"); if (c && [4,6,8,12].includes(sp)) { c.span = sp; touch(null); renderGrid(); } }
-    else if (act === "delete-card") { const i = state.layout.findIndex((x) => x.id === cid); if (i === -1) return; const snap = state.layout.map((x) => ({ ...x })), rem = state.layout.splice(i, 1)[0]; touch(null); renderGrid(); showUndo(`Removed "${rem.title}"`, snap); }
+    if (act === "card-menu") { e.stopPropagation(); openCardMenu(cid, el); }
     else if (act === "toggle-day") {
       const d = +el.getAttribute("data-day"), arr = Array.isArray(m.checks[id]) ? m.checks[id] : (m.checks[id] = []), i = arr.indexOf(d), on = i === -1;
       if (on) arr.push(d); else arr.splice(i, 1);
@@ -484,14 +634,14 @@ function bindEvents() {
       const cfg = { "add-daily":["newHabitInput","habits",{ goal:30 },()=>refreshAnalytics()], "add-weekly":["newWeeklyInput","weeklyHabits",{ weeks:[false,false,false,false,false] }], "add-monthly":["newMonthlyInput","monthlyHabits",{ done:false }] }[act];
       const n = $(cfg[0])?.value.trim(); if (!n) return;
       m[cfg[1]].push({ id:uid(), name:n, ...cfg[2] }); touch(m);
-      refreshCardBody(act === "add-daily" ? "matrix" : act === "add-weekly" ? "weeklyHabits" : "monthlyHabits"); cfg[3]?.();
+      refreshByType(act === "add-daily" ? "matrix" : cfg[1]); cfg[3]?.();
     } else if (act === "delete-daily" || act === "delete-weekly" || act === "delete-monthly") {
       const k = act === "delete-daily" ? "habits" : act === "delete-weekly" ? "weeklyHabits" : "monthlyHabits";
       m[k] = m[k].filter((x) => x.id !== id); if (k === "habits") delete m.checks[id];
-      touch(m); refreshCardBody(k === "habits" ? "matrix" : k); if (k === "habits") refreshAnalytics();
+      touch(m); refreshByType(k === "habits" ? "matrix" : k); if (k === "habits") refreshAnalytics();
     } else if (act === "toggle-weekly" || act === "toggle-monthly") {
       const k = act === "toggle-weekly" ? "weeklyHabits" : "monthlyHabits", it = m[k].find((x) => x.id === id);
-      if (it) { if (act === "toggle-weekly") it.weeks[+el.getAttribute("data-wi")] = !it.weeks[+el.getAttribute("data-wi")]; else it.done = !it.done; touch(m); refreshCardBody(k); }
+      if (it) { if (act === "toggle-weekly") it.weeks[+el.getAttribute("data-wi")] = !it.weeks[+el.getAttribute("data-wi")]; else it.done = !it.done; touch(m); refreshByType(k); }
     } else if (act.startsWith("pie-") || act.startsWith("tbl-") || act.startsWith("chk-")) {
       const c = state.layout.find((x) => x.id === cid); if (!c) return; const d = c.data || (c.data = {});
       if (act === "pie-mode") d.mode = d.mode === "pie" ? "donut" : "pie";
@@ -508,11 +658,21 @@ function bindEvents() {
     }
   });
 
+  grid.addEventListener("dblclick", (e) => {
+    const el = e.target.closest('[data-action="dbl-rename"]');
+    if (el) { editingTitleId = el.dataset.card; renderGrid(); }
+  });
+
   grid.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
+    if (e.target.getAttribute("data-action") === "rename-card") { editingTitleId = null; renderGrid(); return; }
     const map = { newHabitInput:"add-daily", newWeeklyInput:"add-weekly", newMonthlyInput:"add-monthly" };
     if (map[e.target.id]) grid.querySelector(`[data-action="${map[e.target.id]}"]`)?.click();
     else if (e.target.id?.startsWith("chkAdd-")) grid.querySelector(`[data-action="chk-add"][data-card="${CSS.escape(e.target.id.slice(7))}"]`)?.click();
+  });
+
+  grid.addEventListener("focusout", (e) => {
+    if (e.target.getAttribute("data-action") === "rename-card") { editingTitleId = null; renderGrid(); }
   });
 
   grid.addEventListener("input", (e) => {
@@ -521,15 +681,19 @@ function bindEvents() {
     if (act === "rename-daily" || act === "rename-weekly" || act === "rename-monthly") {
       const k = act === "rename-daily" ? "habits" : act === "rename-weekly" ? "weeklyHabits" : "monthlyHabits";
       const it = m[k].find((x) => x.id === id); if (!it) return; it.name = inp.value; touch(m);
-      if (k === "habits") { const pr = document.querySelector(`[data-prog-name="${CSS.escape(id)}"]`); if (pr) { pr.textContent = it.name.trim() || `Habit #${m.habits.indexOf(it) + 1}`; pr.classList.toggle("muted-name", !it.name.trim()); } refreshCardBody("leaderboard"); }
+      if (k === "habits") { document.querySelectorAll(`[data-prog-name="${CSS.escape(id)}"]`).forEach((pr) => { pr.textContent = it.name.trim() || `Habit #${m.habits.indexOf(it) + 1}`; pr.classList.toggle("muted-name", !it.name.trim()); }); refreshByType("leaderboard"); }
     } else if (act === "edit-goal") {
       const raw = parseInt(inp.value, 10); if (!Number.isFinite(raw) || raw < 1) return;
       const h = m.habits.find((x) => x.id === id); if (!h) return; h.goal = Math.min(31, raw); touch(m);
-      const { year, monthIdx } = parseKey(state.currentKey), s = habitStats(m, dim(year, monthIdx)).find((x) => x.id === id), row = document.querySelector(`[data-prog-row="${CSS.escape(id)}"]`);
-      if (s && row) { row.querySelector(".pct-fill").style.width = `${Math.min(100, s.pct).toFixed(1)}%`; row.querySelector(".pct-fill").classList.toggle("over", s.pct >= 100); row.querySelector(".pct-text").textContent = `${s.pct.toFixed(1)}%`; row.querySelector(`[data-prog-count="${CSS.escape(id)}"]`).textContent = `${s.count} / ${s.goal}`; }
-      refreshCardBody("leaderboard");
+      const { year, monthIdx } = parseKey(state.currentKey), s = habitStats(m, dim(year, monthIdx)).find((x) => x.id === id);
+      if (s) document.querySelectorAll(`[data-prog-row="${CSS.escape(id)}"]`).forEach((row) => {
+        row.querySelector(".pct-fill").style.width = `${Math.min(100, s.pct).toFixed(1)}%`;
+        row.querySelector(".pct-fill").classList.toggle("over", s.pct >= 100);
+        row.querySelector(".pct-text").textContent = `${s.pct.toFixed(1)}%`;
+        row.querySelector(`[data-prog-count="${CSS.escape(id)}"]`).textContent = `${s.count} / ${s.goal}`;
+      });
+      refreshByType("leaderboard");
     } else if (act === "rename-card") { const c = state.layout.find((x) => x.id === cid); if (c) { c.title = inp.value; touch(null); } }
-    else if (act === "card-color") { const c = state.layout.find((x) => x.id === cid); if (!c) return; c.color = inp.value; touch(null); const hd = inp.closest(".card-head"); if (hd) { hd.style.background = inp.value; hd.style.color = isLight(inp.value) ? "#0F172A" : "#F8FAFC"; } }
     else if (act === "notes-edit") { const c = state.layout.find((x) => x.id === cid); if (c) { (c.data || (c.data = {})).text = inp.value; touch(null); } }
     else if (act === "pie-lbl" || act === "pie-val") {
       const c = state.layout.find((x) => x.id === cid), sl = c?.data?.slices?.[+inp.getAttribute("data-idx")]; if (!sl) return;
@@ -544,7 +708,7 @@ function bindEvents() {
   grid.addEventListener("change", (e) => {
     if (e.target.getAttribute("data-action") === "edit-goal") {
       const m = getMonth(), h = m.habits.find((x) => x.id === e.target.getAttribute("data-id"));
-      if (h) { h.goal = clampGoal(e.target.value); e.target.value = String(h.goal); touch(m); refreshCardBody("leaderboard"); refreshCardBody("progressTable"); }
+      if (h) { h.goal = clampGoal(e.target.value); e.target.value = String(h.goal); touch(m); refreshByType("leaderboard"); refreshByType("progressTable"); }
     }
   });
 }
