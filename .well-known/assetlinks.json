@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.schoolix.Grid",
+        "sha256_cert_fingerprints": ["A9:56:99:48:8A:11:99:36:E2:E3:89:B1:11:4F:E6:3E:37:7E:C8:C3:6B:CA:20:AE:C7:FC:18:A3:A8:EF:5E:DC"]
+      }
+    }]
